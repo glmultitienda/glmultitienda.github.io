@@ -1466,7 +1466,7 @@ function refreshList(){const el=$('#list');if(!el)return;el.innerHTML=view==='in
 function renderInv(){
  const val=db.parts.reduce((a,p)=>a+p.stock*pr(p,'bcv'),0),valh=db.parts.reduce((a,p)=>a+p.stock*pr(p,'cash'),0),valc=db.parts.reduce((a,p)=>a+p.stock*(p.cost||0),0);
  const units=db.parts.reduce((a,p)=>a+(+p.stock||0),0),low=lowParts().length,zero=db.parts.filter(p=>p.stock<=0).length;
- $('#app').innerHTML=`<div class="page-toolbar">${search()}<div class="toolbar-actions"><button class="btn" onclick="editPart()">${ico('plus')} Nuevo repuesto</button><button class="btn ok" onclick="openBulk()">${ico('download')} Carga rápida</button></div></div>
+ $('#app').innerHTML=`<div class="page-toolbar">${search()}<div class="toolbar-actions"><button class="btn g" onclick="openCatalogo()">${ico('download')} Catálogo PDF</button><button class="btn" onclick="editPart()">${ico('plus')} Nuevo repuesto</button><button class="btn ok" onclick="openBulk()">${ico('download')} Carga rápida</button></div></div>
  <div class="mini-stats">
   <div class="mini-stat"><span>Repuestos</span><b>${db.parts.length}</b><div class="sub">${units} ${pl(units,'unidad','unidades')} en total</div></div>
   ${isAdmin()?`<div class="mini-stat"><span>Invertido</span><b>${money(valc)}</b><div class="sub">a precio de costo</div></div>`:''}
@@ -1740,6 +1740,141 @@ function bulkPrice(i,pct){
 function bulkPriceAll(pct){BLK.rows.forEach((r,i)=>bulkPrice(i,pct))}
 function bulkRm(i){BLK.rows.splice(i,1);renderBulk()}
 function bulkLimpia(){BLK.rows=[];BLK.malas=[];const t=$('#b_txt');if(t)t.value='';const p=$('#b_prev');if(p)p.innerHTML='';const s=$('#b_save');if(s)s.style.display='none'}
+
+/* ---------- CATÁLOGO PDF ---------- */
+function openCatalogo(){
+ const qv=esc(q||'');
+ $('#box').innerHTML=`<h3 style="margin:0 0 4px;display:flex;align-items:center;gap:8px">${ico('download')} Catálogo PDF</h3>
+ <div class="mu" style="margin:4px 0 12px">Genera un PDF con tus repuestos para enviarlo a clientes. Puedes filtrar por nombre, código, marca o modelo (ej: "gol", "fox").</div>
+ <label>Filtrar repuestos</label><input id="cat_q" value="${qv}" placeholder="Ej: gol, fox, bobina, Bosch...">
+ <div style="display:flex;gap:8px;flex-wrap:wrap">
+  <div style="flex:1;min-width:160px"><label>Stock</label><select id="cat_stock"><option value="all">Todos</option><option value="stock">Solo con stock</option><option value="out">Solo agotados</option></select></div>
+  <div style="flex:1;min-width:160px"><label>Precios</label><select id="cat_prices" onchange="document.getElementById('cat_ptypeBox').style.display=this.value==='yes'?'block':'none'"><option value="no">Sin precios</option><option value="yes">Mostrar precios</option></select></div>
+ </div>
+ <div id="cat_ptypeBox" style="display:none"><label>Tipo de precio</label><select id="cat_ptype"><option value="bcv">Precio BCV</option><option value="cash">Precio CASH</option><option value="both">BCV y CASH</option></select></div>
+ <label style="display:flex;align-items:center;gap:8px;cursor:pointer;margin-top:8px"><input type="checkbox" id="cat_photos" checked style="width:auto;height:auto;min-height:0"> Incluir fotos</label>
+ <label style="display:flex;align-items:center;gap:8px;cursor:pointer;margin-top:4px"><input type="checkbox" id="cat_stockinfo" style="width:auto;height:auto;min-height:0"> Mostrar disponibilidad (en stock / agotado)</label>
+ <div id="cat_msg" class="mu" style="margin-top:10px"></div>
+ <div class="row" style="margin-top:16px"><button class="btn ok" id="cat_go" onclick="generarCatalogoPDF()">${ico('download')} Generar PDF</button><button class="btn g" onclick="closeM()">Cerrar</button></div>`;
+ $('#modal').classList.add('on');
+ $('#box').style.maxWidth='640px';
+}
+
+async function catalogoImgData(src){
+ if(!src) return null;
+ if(src.startsWith('data:')) return src;
+ try{
+  const r=await fetch(src,{mode:'cors'}); const b=await r.blob();
+  return await new Promise((res,rej)=>{const fr=new FileReader();fr.onload=()=>res(fr.result);fr.onerror=()=>res(null);fr.readAsDataURL(b)});
+ }catch(e){
+  try{
+   return await new Promise((res)=>{const im=new Image();im.crossOrigin='anonymous';im.onload=()=>{try{const c=document.createElement('canvas');c.width=im.width;c.height=im.height;c.getContext('2d').drawImage(im,0,0);res(c.toDataURL('image/jpeg',.85))}catch(_){res(null)}};im.onerror=()=>res(null);im.src=src});
+  }catch(_){return null}
+ }
+}
+
+async function generarCatalogoPDF(){
+ const btn=$('#cat_go'), msg=$('#cat_msg');
+ const cq=(($('#cat_q')||{}).value||'').trim();
+ const stockF=(($('#cat_stock')||{}).value)||'all';
+ const showPrices=((($('#cat_prices')||{}).value)||'no')==='yes';
+ const ptype=(($('#cat_ptype')||{}).value)||'bcv';
+ const photos=!!($('#cat_photos')&&$('#cat_photos').checked);
+ const stockInfo=!!($('#cat_stockinfo')&&$('#cat_stockinfo').checked);
+ const terms=nz(cq).split(/\s+/).filter(Boolean);
+ let items=db.parts.filter(p=>{
+  if(stockF==='stock' && (+p.stock||0)<=0) return false;
+  if(stockF==='out' && (+p.stock||0)>0) return false;
+  if(!terms.length) return true;
+  const h=nz((p.name||'')+' '+(p.code||'')+' '+(p.brand||''));
+  return terms.every(w=>h.includes(w));
+ });
+ items.sort((a,b)=>nz(a.name||'').localeCompare(nz(b.name||''),'es'));
+ if(!items.length){if(msg)msg.innerHTML='<span style="color:var(--rd)">No hay repuestos con ese filtro.</span>';return}
+ if(btn){btn.disabled=true;btn.textContent='Generando...'}
+ if(msg)msg.textContent='Preparando '+items.length+' repuesto'+(items.length===1?'':'s')+'...';
+ try{
+  if(!window.jspdf){if(msg)msg.innerHTML='<span style="color:var(--rd)">No se pudo cargar el generador de PDF.</span>';return}
+  const {jsPDF}=window.jspdf; const doc=new jsPDF({unit:'mm',format:'letter'});
+  const W=doc.internal.pageSize.getWidth(), H=doc.internal.pageSize.getHeight();
+  const M=10, gap=5, colW=(W-M*2-gap)/2;
+  const cardH=photos?34:(18 + (stockInfo?4:0) + (showPrices?5:0));
+  let col=0, y=38;
+  const title='GL Multitienda - Catálogo de repuestos';
+  const sub=[new Date().toLocaleDateString('es-VE'), cq?'Filtro: '+cq:null, stockF==='stock'?'Solo con stock':stockF==='out'?'Solo agotados':null].filter(Boolean).join(' · ');
+
+  const drawHeader=()=>{
+   doc.setFillColor(11,37,69); doc.rect(0,0,W,28,'F');
+   if(LOGO && LOGO.img){try{let lh=16,lw=lh*(LOGO.w/LOGO.h);if(lw>28){lw=28;lh=lw*(LOGO.h/LOGO.w)}doc.addImage(LOGO.img,LOGO.img.startsWith('data:image/png')?'PNG':'JPEG',M,6,lw,lh)}catch(_){}}
+   doc.setTextColor(255,255,255); doc.setFont('helvetica','bold'); doc.setFontSize(15);
+   doc.text(title, LOGO?M+32:M, 12);
+   doc.setFont('helvetica','normal'); doc.setFontSize(9);
+   doc.text(sub, LOGO?M+32:M, 18);
+   doc.text(items.length+' repuesto'+(items.length===1?'':'s'), W-M, 18, {align:'right'});
+   doc.setTextColor(20,20,20);
+  };
+  drawHeader();
+
+  for(let i=0;i<items.length;i++){
+   const p=items[i];
+   if(y+cardH>H-10){doc.addPage();drawHeader();col=0;y=38}
+   const x=M+col*(colW+gap);
+   doc.setDrawColor(220,226,234); doc.setFillColor(250,252,255); doc.roundedRect(x,y,colW,cardH,2,2,'FD');
+   let tx=x+3, ty=y+5, textW=colW-6;
+   if(photos){
+    const boxW=28, boxH=28, bx=x+2, by=y+3;
+    doc.setDrawColor(230,234,240); doc.setFillColor(242,245,249); doc.roundedRect(bx,by,boxW,boxH,1.5,1.5,'FD');
+    if(p.img){
+     try{
+      const src=await catalogoImgData(p.img);
+      if(src){
+       const fmt=src.startsWith('data:image/png')?'PNG':'JPEG';
+       const props=doc.getImageProperties(src);
+       const r=Math.min((boxW-2)/props.width,(boxH-2)/props.height);
+       const dw=props.width*r, dh=props.height*r;
+       doc.addImage(src,fmt,bx+(boxW-dw)/2,by+(boxH-dh)/2,dw,dh);
+      }
+     }catch(_){}
+    } else {
+     doc.setFontSize(7); doc.setTextColor(150,160,175); doc.text('Sin foto', bx+boxW/2, by+boxH/2+1, {align:'center'}); doc.setTextColor(20,20,20);
+    }
+    tx=x+boxW+5; textW=colW-boxW-9;
+   }
+   doc.setFont('helvetica','bold'); doc.setFontSize(9); doc.setTextColor(20,30,45);
+   const nameLines=doc.splitTextToSize(String(p.name||'Sin nombre'), textW);
+   doc.text(nameLines.slice(0,2), tx, ty);
+   let ly=ty + Math.min(nameLines.length,2)*4;
+   doc.setFont('helvetica','normal'); doc.setFontSize(7.5); doc.setTextColor(90,100,115);
+   const meta=[p.code?('Cód: '+p.code):null, p.brand?String(p.brand):null].filter(Boolean).join(' · ');
+   if(meta){doc.text(doc.splitTextToSize(meta,textW).slice(0,1), tx, ly); ly+=3.8}
+   if(stockInfo){
+    const st=(+p.stock||0)>0?'Disponible':'Agotado';
+    doc.setTextColor((+p.stock||0)>0?22:180, (+p.stock||0)>0?120:30, (+p.stock||0)>0?60:30);
+    doc.text(st, tx, ly); ly+=3.8;
+    doc.setTextColor(90,100,115);
+   }
+   if(showPrices){
+    doc.setFont('helvetica','bold'); doc.setFontSize(8.5); doc.setTextColor(11,37,69);
+    let pt='';
+    if(ptype==='both') pt='BCV '+money(pr(p,'bcv'))+' / CASH '+money(pr(p,'cash'));
+    else if(ptype==='cash') pt='CASH '+money(pr(p,'cash'));
+    else pt='BCV '+money(pr(p,'bcv'));
+    doc.text(doc.splitTextToSize(pt,textW).slice(0,1), tx, Math.min(ly+0.5, y+cardH-3));
+   }
+   doc.setTextColor(20,20,20);
+   col++;
+   if(col>=2){col=0;y+=cardH+gap}
+   if(i%5===0){if(msg)msg.textContent='Generando PDF... '+(i+1)+'/'+items.length; await new Promise(r=>setTimeout(r,0))}
+  }
+
+  const pageCount=doc.internal.getNumberOfPages();
+  for(let i=1;i<=pageCount;i++){doc.setPage(i);doc.setFont('helvetica','normal');doc.setFontSize(7);doc.setTextColor(130,140,155);doc.text('Página '+i+' de '+pageCount,W-M,H-5,{align:'right'});doc.text('GL Multitienda',M,H-5)}
+  const fname='catalogo-gl-'+(cq?nz(cq).replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,30)||'repuestos':'repuestos')+'.pdf';
+  doc.save(fname);
+  if(msg)msg.innerHTML='<span style="color:var(--gr)">'+ico('check')+' Catálogo generado: '+items.length+' repuesto'+(items.length===1?'':'s')+'.</span>';
+ }catch(e){console.error(e);if(msg)msg.innerHTML='<span style="color:var(--rd)">Error al generar el catálogo.</span>'}
+ finally{if(btn){btn.disabled=false;btn.innerHTML=ico('download')+' Generar PDF'}}
+}
 function bulkGuarda(){
  if(!BLK.rows.length){alert('No hay filas para guardar.');return}
  const id=uid(),ps=[],patches=[];
