@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="es">
 <head>
 <meta charset="utf-8">
@@ -524,6 +524,7 @@ input[type=checkbox]{width:auto;min-height:0}
    <button data-v="creditos"><svg class="ic" aria-hidden="true"><use href="#i-users"/></svg><span>Créditos</span></button>
    <button data-v="caja"><svg class="ic" aria-hidden="true"><use href="#i-dollar"/></svg><span>Caja</span></button>
    <button data-v="notes"><svg class="ic" aria-hidden="true"><use href="#i-receipt"/></svg><span>Notas</span></button>
+   <button data-v="cashea"><svg class="ic" aria-hidden="true"><use href="#i-dollar"/></svg><span>Cashea</span></button>
    <button data-v="cli"><svg class="ic" aria-hidden="true"><use href="#i-users"/></svg><span>Clientes</span></button>
    <button data-v="rep"><svg class="ic" aria-hidden="true"><use href="#i-chart"/></svg><span>Reportes</span></button>
   </nav>
@@ -567,6 +568,7 @@ input[type=checkbox]{width:auto;min-height:0}
    <button class="sheet-btn" data-v="gastos"><svg class="ic" aria-hidden="true"><use href="#i-wallet"/></svg><span>Gastos</span></button>
    <button class="sheet-btn" data-v="creditos"><svg class="ic" aria-hidden="true"><use href="#i-users"/></svg><span>Créditos</span></button>
    <button class="sheet-btn" data-v="caja"><svg class="ic" aria-hidden="true"><use href="#i-dollar"/></svg><span>Caja</span></button>
+    <button class="sheet-btn" data-v="cashea"><svg class="ic" aria-hidden="true"><use href="#i-dollar"/></svg><span>Cashea</span></button>
    <button class="sheet-btn" data-v="cli"><svg class="ic" aria-hidden="true"><use href="#i-users"/></svg><span>Clientes</span></button>
    <button class="sheet-btn" data-v="rep"><svg class="ic" aria-hidden="true"><use href="#i-chart"/></svg><span>Reportes</span></button>
    <button class="sheet-btn" onclick="toggleMore(false);openCalc()"><svg class="ic" aria-hidden="true"><use href="#i-calc"/></svg><span>Calculadora</span></button>
@@ -1118,8 +1120,8 @@ footer{padding:46px 0 30px;border-top:1px solid var(--bd);margin-top:74px;backgr
 
 <script>
 let LOGO=null,CL=[],db={parts:[],notes:[],compras:[],gastos:[],creditos:[],cierres:[]},R=null,mig=false,view='dash',q='',cart=[],client={name:'',phone:'',ci:''},mlFil='all';
-let USER=null,synced=false,mediaWarned=false,payMethod='Pago móvil',repP='hoy',payTier='bcv',invF='all',notesAll=false,notesFil='notas',notesLoaded=false,credLoaded=false,cierresLoaded=false,SEQ=0,RATE=0,RATE_MAN=false,RATE_INFO=null,bsMan=null,gP='mes',gFil='all',fFil='pend',ventaVence='',SET={par:0,difMan:'',disc:20,ml:13,oth:2,mode:'sum',autoRecalc:true};
-const PAYS=['Efectivo','Pago móvil','Transferencia','Punto de venta','Zelle','Otro','Crédito'];
+let USER=null,synced=false,mediaWarned=false,payMethod='Pago móvil',repP='hoy',payTier='bcv',invF='all',notesAll=false,notesFil='notas',notesLoaded=false,credLoaded=false,cierresLoaded=false,SEQ=0,RATE=0,RATE_MAN=false,RATE_INFO=null,bsMan=null,gP='mes',gFil='all',fFil='pend',ventaVence='',casheaRef='',casheaIva=true,casheaInicial=0,SET={par:0,difMan:'',disc:20,ml:13,oth:2,mode:'sum',autoRecalc:true,casheaServ:6,casheaAdel:4};
+const PAYS=['Efectivo','Pago móvil','Transferencia','Punto de venta','Zelle','Cashea','Otro','Crédito'];
 const ADMINS=[]; // correos con acceso a costos y ganancias (vacío = todos)
 const isAdmin=()=>!ADMINS.length||(USER&&ADMINS.includes((USER.email||'').toLowerCase()));
 const DL={save:async({filename,data})=>{const b=data instanceof Blob?data:new Blob([data]);const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=filename;document.body.appendChild(a);a.click();a.remove()}};
@@ -1210,7 +1212,7 @@ function toggleMore(force){
 document.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>goView(b.dataset.v));
 
 function render(){
- if(view==='dash')renderDash();else if(view==='inv')renderInv();else if(view==='compras')renderCompras();else if(view==='sell')renderSell();else if(view==='cli')renderCli();else if(view==='gastos')renderGastos();else if(view==='creditos')renderCreditos();else if(view==='caja')renderCaja();else if(view==='rep')renderRep();else renderNotes();
+ if(view==='dash')renderDash();else if(view==='inv')renderInv();else if(view==='compras')renderCompras();else if(view==='sell')renderSell();else if(view==='cli')renderCli();else if(view==='gastos')renderGastos();else if(view==='creditos')renderCreditos();else if(view==='caja')renderCaja();else if(view==='cashea')renderCashea();else if(view==='rep')renderRep();else renderNotes();
  updateTopbar();
 }
 
@@ -1381,6 +1383,13 @@ function mlF(mode){const a=(+SET.ml||0)/100,b=(+SET.oth||0)/100;return mode==='n
 function mlPrice(cash){return cash*mlF(SET.mode)}
 function mlFmt(n){return n.toLocaleString('de-DE',{minimumFractionDigits:4,maximumFractionDigits:4})}
 function mlTxt(v){v=+v;return v>0?(RATE?'≈ Bs '+bsf(v*RATE)+' al BCV · ':'')+'CASH '+mlFmt(mlF(SET.mode))+' (× '+pf(SET.ml)+' y luego × '+pf(SET.oth)+')':''}
+function casheaTotal(){return (+SET.casheaServ||0)+(+SET.casheaAdel||0)}
+function casheaFactor(){return (1-(+SET.casheaServ||0)/100)*(1-(+SET.casheaAdel||0)/100)}
+function casheaNet(g){return Math.round((+g||0)*casheaFactor()*100)/100}
+function casheaFeeAmt(g){return Math.round(((+g||0)-casheaNet(g))*100)/100}
+function casheaGrossFromNet(net){const f=casheaFactor();return f>0?Math.round(((+net||0)/f)*100)/100:(+net||0)}
+function casheaPrice(bcv){return (+bcv||0)*(1+casheaTotal()/100)}
+function casheaTxt(v){v=+v;const net=casheaNet(v);const fee=casheaFeeAmt(v);return v>0?(RATE?'≈ Bs '+bsf(v*RATE)+' al BCV · ':'')+'Recibes neto '+money(net)+' tras '+money(fee)+' ('+pf(+SET.casheaServ||0)+' serv. + '+pf(+SET.casheaAdel||0)+' adelanto, secuencial)':''}
 function parUI(){const b=document.getElementById('parBtn');if(!b)return;const s=b.querySelector('span');if(s)s.textContent='Paralelo +'+pf(difPct());b.title='Tasa paralela: '+(SET.par>0?'Bs '+bsf(SET.par):'sin definir')+' · diferencial '+pf(difPct())}
 function loadSet(){try{const t=JSON.parse(localStorage.getItem('glm_set')||'null');if(t)SET={...SET,...t}}catch(e){}parUI()}
 function maybeAutoRecalc(reason){
@@ -1399,25 +1408,30 @@ function openSet(){
  <div style="display:flex;gap:8px"><div style="flex:1"><label>MercadoLibre comisión %</label><input id="s_ml" type="number" step="0.01" inputmode="decimal" value="${SET.ml}"></div><div style="flex:1"><label>Mercasist %</label><input id="s_oth" type="number" step="0.01" inputmode="decimal" value="${SET.oth}"></div></div>
  <div class="mu">El precio de MercadoLibre sale del <b>precio CASH</b>: primero se suma el ${pf(SET.ml)} de MercadoLibre y <b>sobre ese resultado</b> se suma el ${pf(SET.oth)} de Mercasist. No es lo mismo que sumar ${pf((+SET.ml||0)+(+SET.oth||0))} de una sola vez. No incluye el diferencial paralelo.</div>
  <label>Cómo aplicar las comisiones de MercadoLibre</label><select id="s_mode"><option value="sum" ${SET.mode==='sum'?'selected':''}>Sumar en cascada: CASH × ${mlFmt(mlF('sum'))}</option><option value="net" ${SET.mode==='net'?'selected':''}>Compensar y recibir el CASH completo: CASH ÷ ${mlFmt(1/mlF('net'))}</option></select>
+<hr style="border:0;border-top:1px solid var(--bd);margin:14px 0">
+<h4 style="margin:0 0 6px;display:flex;align-items:center;gap:8px">${ico('dollar')} Cashea</h4>
+<div style="display:flex;gap:8px"><div style="flex:1"><label>Servicio tecnológico %</label><input id="s_cashea_serv" type="number" step="0.01" inputmode="decimal" value="${+SET.casheaServ||0}"></div><div style="flex:1"><label>Tarifa pago adelantado %</label><input id="s_cashea_adel" type="number" step="0.01" inputmode="decimal" value="${+SET.casheaAdel||0}"></div></div>
+<div class="mu">Total Cashea: <b>${pf(casheaTotal())}</b>. El precio Cashea se calcula así: <b>BCV × ${(1+casheaTotal()/100).toLocaleString('de-DE',{minimumFractionDigits:4,maximumFractionDigits:4})}</b> (ej. 6% + 4% = +10%).</div>
 <label class="mu" style="display:flex;align-items:center;gap:8px;cursor:pointer;margin-top:8px"><input type="checkbox" id="s_auto" ${SET.autoRecalc?'checked':''} style="width:auto;height:auto;min-height:0"> Recalcular precios automáticamente al cambiar tasas o comisiones</label>
  <div class="row" style="margin-top:16px"><button class="btn" onclick="saveSet()">${ico('check')} Guardar</button><button class="btn g" onclick="closeM()">Cancelar</button></div>
  <div class="row"><button class="btn g s" onclick="recalcAsk()">${ico('refresh')} Recalcular los precios de todos los repuestos</button></div>`;
  $('#modal').classList.add('on');
 }
 function saveSet(){
- const old=difPct(),oldMl=SET.ml,oldOth=SET.oth,oldMode=SET.mode,g=i=>document.getElementById(i).value;
- SET={par:+g('s_par')||0,difMan:g('s_dif')===''?'':+g('s_dif'),disc:+g('s_disc')||0,ml:+g('s_ml')||0,oth:+g('s_oth')||0,mode:g('s_mode'),autoRecalc:document.getElementById('s_auto').checked};
+ const old=difPct(),oldMl=SET.ml,oldOth=SET.oth,oldMode=SET.mode,oldCS=+SET.casheaServ||0,oldCA=+SET.casheaAdel||0,g=i=>document.getElementById(i).value;
+ SET={...SET,par:+g('s_par')||0,difMan:g('s_dif')===''?'':+g('s_dif'),disc:+g('s_disc')||0,ml:+g('s_ml')||0,oth:+g('s_oth')||0,mode:g('s_mode'),autoRecalc:document.getElementById('s_auto').checked,casheaServ:+g('s_cashea_serv')||0,casheaAdel:+g('s_cashea_adel')||0};
  storeSet();parUI();closeM();
  const diffChanged=Math.abs(difPct()-old)>0.005;
  const mlChanged=SET.ml!==oldMl||SET.oth!==oldOth||SET.mode!==oldMode;
- if(db.parts.length&&(diffChanged||mlChanged))maybeAutoRecalc(diffChanged?'ajustes de tasas':'comisiones ML');else render();
+ const casheaChanged=(+SET.casheaServ||0)!==oldCS||(+SET.casheaAdel||0)!==oldCA;
+ if(db.parts.length&&(diffChanged||mlChanged||casheaChanged))maybeAutoRecalc(diffChanged?'ajustes de tasas':casheaChanged?'comisiones Cashea':'comisiones ML');else render();
 }
 function toast(msg){const t=document.createElement('div');t.textContent=msg;t.style.cssText='position:fixed;bottom:'+(innerWidth<=900?'88px':'24px')+';left:50%;transform:translateX(-50%);background:var(--pr);color:#fff;padding:12px 20px;border-radius:10px;box-shadow:var(--sh);z-index:9999;animation:toastIn .3s var(--eo)';document.body.appendChild(t);setTimeout(()=>{t.style.animation='toastOut .3s var(--eo) forwards';setTimeout(()=>t.remove(),300)},3000)}
 function recalcAsk(old){
  const n=db.parts.length;if(!n){alert('No hay repuestos.');return}
  const dp=difPct();
  if(dp>100&&!confirm('Ojo: el diferencial ha quedado en '+pf(dp)+'. Puede ser real o puede que la tasa paralela esté mal escrita.\n\nSi la tasa paralela está mal, al dejar vacío el diferencial manual el precio BCV se multiplicaría por un número enorme.\n\n¿Recalcular de todos modos?')){render();return}
- if(confirm('¿Recalcular los precios BCV, CASH y MercadoLibre de '+n+' '+pl(n,'repuesto','repuestos')+' con el diferencial actual ('+pf(dp)+')?'+(old!=null?' Antes era '+pf(old)+'.':'')+'\nLos precios CASH y MercadoLibre que fijaste a mano no se tocan.'))recalcAll();else render();
+ if(confirm('¿Recalcular los precios BCV, CASH, MercadoLibre y Cashea de '+n+' '+pl(n,'repuesto','repuestos')+' con el diferencial actual ('+pf(dp)+')?'+(old!=null?' Antes era '+pf(old)+'.':'')+'\nLos precios CASH, MercadoLibre y Cashea que fijaste a mano no se tocan.'))recalcAll();else render();
 }
 function recalcAll(silent,reason){
  const d=1+difPct()/100,ps=[];
@@ -1426,19 +1440,22 @@ function recalcAll(silent,reason){
   p.base=base;p.pbcv=nb;p.price=nb;
   if(!p.cman){p.pcash=cashOf(nb);patch.pcash=p.pcash}
   if(!p.mman){p.pml=Math.round(mlPrice(p.pcash)*100)/100;patch.pml=p.pml}
+  if(!p.casheaMan){p.pcashea=Math.round(casheaPrice(p.pbcv)*100)/100;patch.pcashea=p.pcashea}
   ps.push([p.id,patch])});
  patchParts(ps);render();
  if(!silent)alert('Precios actualizados: '+ps.length+' '+pl(ps.length,'repuesto','repuestos')+'.');
  else if(reason)toast('Precios recalculados automáticamente ('+reason+')');
 }
-function pr(p,t){if(t==='ml')return p.pml??mlPrice(pr(p,'cash'));return t==='cash'?(p.pcash??p.price):(p.pbcv??p.price)}
-function ganTxt(c,a,b){if(!isAdmin()||!(+c>0))return '';const g=v=>money(v-c)+' ('+Math.round((v-c)/c*100)+'%)';return 'Ganancia BCV: '+g(+b||0)+' · CASH: '+g(+a||0)}
-function ganPrev(){const bs=document.getElementById('f_bs'),pb=document.getElementById('f_pbcv'),ml=document.getElementById('f_ml'),pm=document.getElementById('f_pml');if(bs&&pb)bs.textContent=bsTxt(pb.value);if(ml&&pm)ml.textContent=mlTxt(pm.value);const e=document.getElementById('f_gan'),c=document.getElementById('f_cost');if(e&&c)e.textContent=ganTxt(c.value,document.getElementById('f_pcash').value,document.getElementById('f_pbcv').value)}
-function setTier(v){payTier=v;cart.forEach(c=>{const p=find(c.id);if(p)c.price=pr(p,v)});renderCart()}
+function pr(p,t){if(t==='ml')return p.pml??mlPrice(pr(p,'cash'));if(t==='cashea'){const base=p.pcashea??casheaPrice(pr(p,'bcv'));return p.iva===false?base:Math.round(base*1.16*100)/100}return t==='cash'?(p.pcash??p.price):(p.pbcv??p.price)}
+function ganTxt(c,a,b,k){if(!isAdmin()||!(+c>0))return '';const g=v=>money(v-c)+' ('+Math.round((v-c)/c*100)+'%)';let s='Ganancia BCV: '+g(+b||0)+' · CASH: '+g(+a||0);if(k!=null&&k!=='')s+=' · Cashea neta: '+g(casheaNet(+k||0));return s}
+function ganPrev(){const bs=document.getElementById('f_bs'),pb=document.getElementById('f_pbcv'),ml=document.getElementById('f_ml'),pm=document.getElementById('f_pml'),ch=document.getElementById('f_cashea'),pc=document.getElementById('f_pcashea');if(bs&&pb)bs.textContent=bsTxt(pb.value);if(ml&&pm)ml.textContent=mlTxt(pm.value);if(ch&&pc)ch.textContent=casheaTxt(pc.value);const e=document.getElementById('f_gan'),c=document.getElementById('f_cost');if(e&&c)e.textContent=ganTxt(c.value,document.getElementById('f_pcash').value,document.getElementById('f_pbcv').value,pc?pc.value:null)}
+function prSell(p,t){if(t==='cashea'){return p.pcashea??casheaPrice(pr(p,'bcv'))}return pr(p,t)}
+function setTier(v){payTier=v;cart.forEach(c=>{const p=find(c.id);if(p)c.price=prSell(p,v)});renderCart()}
 function fl(p){return (invF==='all'||(invF==='01'&&p.stock<=1)||(invF==='0'&&p.stock<=0)||(invF==='1'&&p.stock===1))&&(mlFil==='all'||(mlFil==='pub'&&p.mlpub)||(mlFil==='nopub'&&!p.mlpub))}
 function setF(k){invF=k;renderInv()}
 function setMlF(k){mlFil=k;renderInv()}
 function setMlPub(id,on){const p=find(id);if(!p)return;p.mlpub=!!on;patchParts([[id,{mlpub:!!on}]]);saveMedia({id,mlpub:!!on})}
+function setIva(id,on){const p=find(id);if(!p)return;p.iva=!!on;patchParts([[id,{iva:!!on}]]);render()}
 function chips(){
  const c0=db.parts.filter(p=>p.stock<=0).length,c1=db.parts.filter(p=>p.stock===1).length;
  const cp=db.parts.filter(p=>p.mlpub).length,cn=db.parts.length-cp;
@@ -1491,8 +1508,8 @@ function invList(){
     <div class="pname">${esc(p.name)}</div>
     <div class="pmeta">${[esc(p.code),esc(p.brand)].filter(Boolean).join(' · ')||'Sin código'}</div>
     <div class="price-row"><div class="bcv"><span>BCV</span><b>${money(pr(p,'bcv'))}</b></div><div><span>CASH</span><b>${money(pr(p,'cash'))}</b></div></div>
-    <div class="pbs">${RATE?'Bs '+bsf(pr(p,'bcv')*RATE)+' · ':''}ML ${money(pr(p,'ml'))}</div>
-    ${admin?`<div class="padmin">Costo ${money(p.cost)} · Ganancia ${money(pr(p,'bcv')-(p.cost||0))} BCV / ${money(pr(p,'cash')-(p.cost||0))} CASH</div>`:''}
+     <div class="pbs">${RATE?'Bs '+bsf(pr(p,'bcv')*RATE)+' · ':''}ML ${money(pr(p,'ml'))}</div><div style="margin-top:4px;display:flex;align-items:center;justify-content:space-between;gap:8px"><div style="font-size:16px;font-weight:800;color:#7c3aed">Cashea ${money(pr(p,'cashea'))}</div><label class="switch" title="Incluir IVA 16% en Cashea"><input type="checkbox" ${p.iva!==false?'checked':''} onchange="setIva('${p.id}',this.checked)"><span class="track"></span>IVA</label></div>
+    ${admin?`<div class="padmin">Costo ${money(p.cost)} · Ganancia ${money(pr(p,'bcv')-(p.cost||0))} BCV / ${money(pr(p,'cash')-(p.cost||0))} CASH / ${money(casheaNet(pr(p,'cashea'))-(p.cost||0))} Cashea neta</div>`:''}
     <div class="pfoot"><label class="switch" title="Publicado en MercadoLibre"><input type="checkbox" ${p.mlpub?'checked':''} onchange="setMlPub('${p.id}',this.checked)"><span class="track"></span>ML</label>
      <div class="pactions"><button class="btn s g" onclick="editPart('${p.id}')" title="Editar" aria-label="Editar">${ico('edit')}</button><button class="btn s g" onclick="addStock('${p.id}')" title="Entrada de stock" aria-label="Entrada de stock">${ico('plus')}</button><button class="btn s g" onclick="openHistorialVentas({partId:'${p.id}',day:'',q:''})" title="Historial de ventas" aria-label="Historial de ventas">${ico('clock')}</button><button class="btn s g" onclick="quickSell('${p.id}')" ${p.stock<=0?'disabled':''} title="Vender" aria-label="Vender">${ico('cart')}</button></div>
     </div>
@@ -1511,8 +1528,9 @@ function editPart(id){
  <div style="display:flex;gap:8px"><div style="flex:1"><label style="color:#16a34a;font-weight:700">Precio de venta $ BCV</label><input id="f_pbcv" type="number" step="0.01" inputmode="decimal" oninput="bcvIn()" data-man="${id?'1':''}" value="${pr(p,'bcv')}">${pctBtns('f_pbcv')}</div><div style="flex:1"><label style="color:var(--tx);font-weight:700">Precio de venta $ CASH</label><input id="f_pcash" type="number" step="0.01" inputmode="decimal" oninput="this.dataset.man='1';this.dataset.cm='1';ganPrev()" data-man="${id?'1':''}" data-cm="${p.cman?'1':''}" value="${pr(p,'cash')}">${pctBtns('f_pcash')}</div></div>
  <div id="f_bs" class="mu" style="margin-top:6px">${bsTxt(pr(p,'bcv'))}</div>
  <div style="margin-top:10px"><label style="color:#d97706;font-weight:700">Precio MercadoLibre $ (CASH × ${mlFmt(mlF(SET.mode))})</label><input id="f_pml" type="number" step="0.01" inputmode="decimal" oninput="this.dataset.man='1';this.dataset.mm='1';ganPrev()" data-man="${id?'1':''}" data-mm="${p.mman?'1':''}" value="${pr(p,'ml')}"><div id="f_ml" class="mu" style="margin-top:4px">${mlTxt(pr(p,'ml'))}</div></div>
+  <div style="margin-top:10px"><label style="color:#7c3aed;font-weight:700">Precio Cashea $ (BCV × ${(1+casheaTotal()/100).toLocaleString('de-DE',{minimumFractionDigits:4,maximumFractionDigits:4})})</label><input id="f_pcashea" type="number" step="0.01" inputmode="decimal" oninput="this.dataset.man='1';this.dataset.casheaman='1';ganPrev()" data-man="${id?'1':''}" data-casheaman="${p.casheaMan?'1':''}" value="${pr(p,'cashea')}"><label style="display:flex;align-items:center;gap:8px;cursor:pointer;margin-top:6px;font-size:13px"><input type="checkbox" id="f_iva" ${p.iva!==false?'checked':''} style="width:auto;height:auto;min-height:0" onchange="const inp=document.getElementById('f_pcashea');if(inp&&inp.value){inp.value=this.checked?Math.round((+inp.value)*1.16*100)/100:Math.round((+inp.value)/1.16*100)/100}ganPrev()"> Incluir IVA 16% en precio Cashea</label><div id="f_cashea" class="mu" style="margin-top:4px">${casheaTxt(pr(p,'cashea'))}</div></div>
  <div id="f_pct" class="mu" style="margin-top:8px">${pctTxt(p.cost)}</div>
- <div id="f_gan" class="mu" style="margin-top:6px">${ganTxt(p.cost,pr(p,'cash'),pr(p,'bcv'))}</div>
+ <div id="f_gan" class="mu" style="margin-top:6px">${ganTxt(p.cost,pr(p,'cash'),pr(p,'bcv'),pr(p,'cashea'))}</div>
  <div style="display:flex;gap:8px"><div style="flex:1"><label>Cantidad en stock</label><input id="f_stock" type="number" inputmode="numeric" value="${p.stock}"></div></div>
  <div class="row" style="margin-top:16px"><button class="btn" onclick="savePart('${id||''}')">${ico('check')} Guardar</button><button class="btn g" onclick="closeM()">Cancelar</button>
  ${id?`<button class="btn danger" style="margin-left:auto" onclick="delPart('${id}')">${ico('trash')} Eliminar</button>`:''}</div>`;
@@ -1528,7 +1546,9 @@ function pickImg(inp){
 function clearImg(){window._img='';window._imgDirty=true;const pv=$('#pv');if(pv){pv.removeAttribute('src');pv.style.display='none'}const rm=$('#rmImg');if(rm)rm.style.display='none'}
 function savePart(id){
  const name=$('#f_name').value.trim();if(!name){alert('Escribe el nombre del repuesto');return}
- const patch={name,code:$('#f_code').value.trim(),brand:$('#f_brand').value.trim(),cost:$('#f_cost')?+$('#f_cost').value||0:(id?find(id).cost||0:0),pcash:+$('#f_pcash').value||0,pbcv:+$('#f_pbcv').value||0,price:+$('#f_pbcv').value||0,base:Math.round((+$('#f_pbcv').value||0)/(1+difPct()/100)*10000)/10000,cman:$('#f_pcash').dataset.cm==='1',pml:+$('#f_pml').value||0,mman:$('#f_pml').dataset.mm==='1',stock:Math.max(0,parseInt($('#f_stock').value)||0),min:1};
+  const ivaOn=$('#f_iva')?$('#f_iva').checked:(id?(find(id).iva!==false):true);
+  const casheaVal=+($('#f_pcashea')?$('#f_pcashea').value:0)||0;
+ const patch={name,code:$('#f_code').value.trim(),brand:$('#f_brand').value.trim(),cost:$('#f_cost')?+$('#f_cost').value||0:(id?find(id).cost||0:0),pcash:+$('#f_pcash').value||0,pbcv:+$('#f_pbcv').value||0,price:+$('#f_pbcv').value||0,base:Math.round((+$('#f_pbcv').value||0)/(1+difPct()/100)*10000)/10000,cman:$('#f_pcash').dataset.cm==='1',pml:+$('#f_pml').value||0,mman:$('#f_pml').dataset.mm==='1',pcashea:ivaOn?Math.round(casheaVal/1.16*100)/100:casheaVal,casheaMan:$('#f_pcashea')?$('#f_pcashea').dataset.casheaman==='1':false,iva:ivaOn,stock:Math.max(0,parseInt($('#f_stock').value)||0),min:1};
  if(!id||window._imgDirty)patch.img=window._img||'';
  let p;if(id){p=find(id);if(!p)return;Object.assign(p,patch)}else{p={id:uid(),ts:Date.now(),...patch};db.parts.unshift(p)}
  if(patchParts([[p.id,id?patch:{...patch,id:p.id,ts:p.ts}]])!==false){if(window._imgDirty)saveMedia({id:p.id,img:window._img||'',name:p.name,code:p.code});closeM();render()}
@@ -1564,9 +1584,10 @@ function sellList(){
   <div class="sell-actions"><span class="badge ${p.stock<=0?'danger':p.stock<=1?'warn':'ok'}">${p.stock<=0?'Agotado':p.stock+' '+pl(p.stock,'ud','uds')}</span><button class="btn s" ${p.stock<=0?'disabled':''} onclick="addCart('${p.id}')">${ico('plus')} Agregar</button></div>
  </div>`).join('');
 }
-function addCart(id){const c=cart.find(x=>x.id===id),p=find(id);if(!p||p.stock<=0)return;if(c){if(c.qty<p.stock)c.qty++}else cart.push({id,qty:1,price:pr(p,payTier)});renderCart();const n=cart.reduce((a,x)=>a+x.qty,0);toast(p.name+' · '+n+' '+pl(n,'artículo','artículos')+' en la venta')}
+function addCart(id){const c=cart.find(x=>x.id===id),p=find(id);if(!p||p.stock<=0)return;if(c){if(c.qty<p.stock)c.qty++}else cart.push({id,qty:1,price:prSell(p,payTier)});renderCart();const n=cart.reduce((a,x)=>a+x.qty,0);toast(p.name+' · '+n+' '+pl(n,'artículo','artículos')+' en la venta')}
 function quickSell(id){const p=find(id);if(!p||p.stock<=0)return;addCart(id);goView('sell')}
 function setPrice(id,v){const c=cart.find(x=>x.id===id);c.price=Math.max(0,parseFloat(v)||0);renderCart()}
+function setNetPrice(id,v){const c=cart.find(x=>x.id===id);if(!c)return;c.price=casheaGrossFromNet(Math.max(0,parseFloat(v)||0));renderCart()}
 function setQty(id,v){const c=cart.find(x=>x.id===id),p=find(id);c.qty=Math.min(p.stock,Math.max(1,parseInt(v)||1));renderCart()}
 function rmCart(id){cart=cart.filter(x=>x.id!==id);renderCart()}
 function total(){return cart.reduce((a,c)=>a+c.qty*c.price,0)}
@@ -1576,18 +1597,25 @@ function renderCart(){
  const qty=cart.reduce((a,c)=>a+c.qty,0);
  el.innerHTML=`<div class="cart-card">
  <div class="panel-head" style="margin-bottom:2px"><div><h3>Venta actual</h3><p class="panel-sub">${cart.length?qty+' unidad'+(qty===1?'':'es')+' · '+cart.length+' artículo'+(cart.length===1?'':'s'):'Sin artículos'}</p></div><span class="badge info">${payTier==='bcv'?'Precio BCV':'Precio CASH'}</span></div>
- ${cart.length?cart.map(c=>{const p=find(c.id);if(!p)return '';return `<div class="cart-item"><div><div class="cart-name">${esc(p.name)}</div><div class="cart-sub">$<input type="number" step="0.01" inputmode="decimal" value="${c.price}" onchange="setPrice('${c.id}',this.value)">${c.price!==pr(p,payTier)?`<span>lista ${money(pr(p,payTier))}</span>`:''}</div></div>
- <div class="qty"><button onclick="setQty('${c.id}',${c.qty-1})" aria-label="Quitar uno">−</button><input type="number" value="${c.qty}" onchange="setQty('${c.id}',this.value)" aria-label="Cantidad"><button onclick="setQty('${c.id}',${c.qty+1})" aria-label="Agregar uno">+</button></div>
- <button class="btn s g" onclick="rmCart('${c.id}')" title="Quitar" aria-label="Quitar">${ico('x')}</button></div>`}).join(''):`<div class="empty-mini">${ico('cart')}<span>Agrega repuestos desde la lista para armar la venta</span></div>`}
+  ${cart.length?cart.map(c=>{const p=find(c.id);if(!p)return '';return `<div class="cart-item"><div><div class="cart-name">${esc(p.name)}</div><div class="cart-sub">$<input type="number" step="0.01" inputmode="decimal" value="${c.price}" onchange="setPrice('${c.id}',this.value)">${c.price!==prSell(p,payTier)?`<span>lista ${money(prSell(p,payTier))}</span>`:''}</div></div><div class="qty"><button onclick="setQty('${c.id}',${c.qty-1})" aria-label="Quitar uno">−</button><input type="number" value="${c.qty}" onchange="setQty('${c.id}',this.value)" aria-label="Cantidad"><button onclick="setQty('${c.id}',${c.qty+1})" aria-label="Agregar uno">+</button></div><button class="btn s g" onclick="rmCart('${c.id}')" title="Quitar" aria-label="Quitar">${ico('x')}</button></div>`}).join(''):`<div class="empty-mini">${ico('cart')}<span>Agrega repuestos desde la lista para armar la venta</span></div>`}
  ${lbl('Cliente')}<input id="c_nm" list="dl_nm" autocomplete="off" value="${esc(client.name)}" oninput="client.name=this.value;autoFill('nm')" placeholder="Nombre del cliente">
  ${lbl('Cédula (opcional)')}<input id="c_ci" list="dl_ci" autocomplete="off" value="${esc(client.ci)}" oninput="client.ci=this.value;autoFill('ci')" placeholder="V-12345678">
  ${lbl('Teléfono (opcional)')}<input id="c_ph" value="${esc(client.phone)}" oninput="client.phone=this.value" inputmode="tel">
  <datalist id="dl_ci">${CL.map(c=>c.ci?`<option value="${esc(c.ci)}">${esc(c.name)}</option>`:'').join('')}</datalist><datalist id="dl_nm">${CL.map(c=>`<option value="${esc(c.name)}">${esc(c.ci)}</option>`).join('')}</datalist>
- ${lbl('Tipo de precio')}<select onchange="setTier(this.value)"><option value="bcv" ${payTier==='bcv'?'selected':''}>$ BCV</option><option value="cash" ${payTier==='cash'?'selected':''}>$ CASH</option></select>
- ${lbl('Forma de pago')}<select onchange="payMethod=this.value;renderCart()">${PAYS.map(x=>`<option ${x===payMethod?'selected':''}>${x}</option>`).join('')}</select>
+ ${lbl('Tipo de precio')}<select onchange="setTier(this.value)"><option value="bcv" ${payTier==='bcv'?'selected':''}>$ BCV</option><option value="cash" ${payTier==='cash'?'selected':''}>$ CASH</option><option value="cashea" ${payTier==='cashea'?'selected':''}>$ Cashea</option></select>
+ ${lbl('Forma de pago')}<select onchange="payMethod=this.value;if(this.value==='Cashea'){setTier('cashea')}else{renderCart()}">${PAYS.map(x=>`<option ${x===payMethod?'selected':''}>${x}</option>`).join('')}</select>
  ${payMethod==='Crédito'?`<div class="notice-bar" style="margin-top:8px">${ico('users')}<span>Venta a crédito: se guarda en Créditos y podrás registrar abonos hasta saldarla. Escribe el nombre del cliente.</span></div>
  ${lbl('Vence (opcional)')}<input id="c_vence" type="date" value="${ventaVence}" onchange="ventaVence=this.value">`:''}
- <div class="cart-total"><span>${payMethod==='Crédito'?'Total a crédito':'Total a cobrar'}</span><b>${money(total())}</b></div>${payMethod==='Crédito'?'':bsBox()}
+          ${payMethod==='Cashea'?(()=>{const tot=total(); const ini=Math.min(Math.max(0,+casheaInicial||0),tot); const fin=Math.max(0,Math.round((tot-ini)*100)/100); return '<div class="notice-bar" style="margin-top:8px;display:block">'
+    +'<div style="font-weight:800;margin-bottom:6px">'+ico('dollar')+' Cashea</div>'
+    +'<div style="display:grid;gap:6px;font-size:13px">'
+    +'<div style="display:flex;justify-content:space-between;align-items:center"><span>Total de la venta</span><b>'+money(tot)+'</b></div>'
+    +'<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><span>Inicial que paga el cliente</span><input type="number" step="0.01" inputmode="decimal" value="'+ini+'" onchange="casheaInicial=Math.max(0,parseFloat(this.value)||0);renderCart()" style="width:110px;text-align:right"></div>'
+    +'<div style="display:flex;justify-content:space-between;border-top:1px solid var(--bd);padding-top:6px;margin-top:2px"><span><b>Cashea te debe pagar</b></span><b style="color:#16a34a;font-size:16px">'+money(fin)+'</b></div>'
+    +'</div>'
+    +'</div>'
+    +lbl('Referencia / Aprobación Cashea (opcional)')+'<input id="c_cashea" value="'+esc(casheaRef)+'" oninput="casheaRef=this.value" placeholder="Ej: CSH-123456">';})():''}
+  <div class="cart-total"><span>${payMethod==='Crédito'?'Total a crédito':payMethod==='Cashea'?'Inicial a cobrar':'Total a cobrar'}</span><b>${money(payMethod==='Cashea'?Math.min(Math.max(0,+casheaInicial||0),total()):total())}</b></div>${payMethod==='Crédito'?'':bsBox()}
  <button class="btn ok wide" style="margin-top:12px" ${cart.length?'':'disabled'} onclick="checkout()">${ico('check')} Vender y generar nota</button></div>`;
 }
 function checkout(){
@@ -1596,15 +1624,16 @@ function checkout(){
  for(const c of cart){const p=find(c.id);if(c.qty>p.stock){alert(`Stock insuficiente de ${p.name}`);return}}
  if(payMethod==='Crédito'&&!client.name.trim()){alert('Escribe el nombre del cliente para registrar el crédito.');return}
  const ps=[],items=cart.map(c=>{const p=find(c.id);p.stock-=c.qty;ps.push([p.id,{stock:p.stock}]);return{id:c.id,name:p.name,code:p.code,qty:c.qty,price:c.price,cost:p.cost||0}});
- const n={no:Math.max(SEQ,0,...db.notes.map(x=>x.no))+1,date:new Date().toISOString(),client:client.name.trim()||'Cliente general',phone:client.phone,ci:(client.ci||'').trim(),pay:payMethod,tier:payTier,rate:RATE||0,bs:bsNow(),items,total:total()};
- db.notes.unshift(n);SEQ=n.no;
- if(R){R.doc('config/seq').set({n:SEQ}).catch(se);patchParts(ps);commit([],[n])}else if(!save())return;
- if(payMethod==='Crédito'){
-  const f={id:uid(),ts:Date.now(),fecha:dISO(0),no:n.no,cliente:n.client,ci:n.ci,phone:n.phone,total:n.total,vence:ventaVence||'',nota:'',abonos:[]};
-  db.creditos=(db.creditos||[]).concat(f);syncCredito(f);
- }
- ventaVence='';payMethod='Pago móvil';
- cart=[];client={name:'',phone:'',ci:''};bsMan=null;renderSell();showNote(n.no);
+  const totV=total();
+  const n={no:Math.max(SEQ,0,...db.notes.map(x=>x.no))+1,date:new Date().toISOString(),client:client.name.trim()||'Cliente general',phone:client.phone,ci:(client.ci||'').trim(),pay:payMethod,tier:payTier,rate:RATE||0,bs:bsNow(),casheaRef:payMethod==='Cashea'?(casheaRef||'').trim():'',casheaInicial:payMethod==='Cashea'?Math.min(Math.max(0,+casheaInicial||0),totV):0,casheaFinanciado:payMethod==='Cashea'?Math.max(0,Math.round((totV-Math.min(Math.max(0,+casheaInicial||0),totV))*100)/100):0,casheaFee:0,casheaNet:payMethod==='Cashea'?Math.max(0,Math.round((totV-Math.min(Math.max(0,+casheaInicial||0),totV))*100)/100):0,casheaLiq:false,casheaLiqDate:'',casheaIva:payMethod==='Cashea'?!!casheaIva:false,items,total:totV};
+  db.notes.unshift(n);SEQ=n.no;
+  if(R){R.doc('config/seq').set({n:SEQ}).catch(se);patchParts(ps);commit([],[n])}else if(!save())return;
+  if(payMethod==='Crédito'){
+   const f={id:uid(),ts:Date.now(),fecha:dISO(0),no:n.no,cliente:n.client,ci:n.ci,phone:n.phone,total:n.total,vence:ventaVence||'',nota:'',abonos:[]};
+   db.creditos=(db.creditos||[]).concat(f);syncCredito(f);
+  }
+  ventaVence='';casheaRef='';casheaIva=true;casheaInicial=0;payMethod='Pago móvil';
+  cart=[];client={name:'',phone:'',ci:''};bsMan=null;renderSell();showNote(n.no);
 }
 
 /* ---------- CARGA RÁPIDA Y COMPRAS ---------- */
@@ -1697,7 +1726,7 @@ function renderBulk(){
  <div class="mu" style="margin-bottom:6px">Si un artículo ya existe (mismo código o nombre) se actualizará ese mismo: suma stock y aplica el <b>precio nuevo</b> según el costo de esta factura. Si quieres crear uno nuevo, usa “Crear nuevo”.</div>
  <div style="overflow-x:auto"><table class="note" style="background:var(--card);color:var(--tx)"><tr><th></th><th>Código</th><th>Marca</th><th>Descripción</th><th class="r">Cant</th><th class="r">Costo</th><th class="r">Total</th><th>Artículo / Precio nuevo</th></tr>
  ${BLK.rows.map((r,i)=>{
-  if(!r.pct){r.pct=100;const base=Math.round((+r.cost||0)*(1+r.pct/100)*10000)/10000;r.pbcv=Math.round(base*(1+difPct()/100)*100)/100;r.pcash=cashOf(r.pbcv);r.pml=Math.round(mlPrice(r.pcash)*100)/100;}
+  if(!r.pct){r.pct=100;const base=Math.round((+r.cost||0)*(1+r.pct/100)*10000)/10000;r.pbcv=Math.round(base*(1+difPct()/100)*100)/100;r.pcash=cashOf(r.pbcv);r.pml=Math.round(mlPrice(r.pcash)*100)/100;r.pcashea=Math.round(casheaPrice(r.pbcv)*100)/100;}
   const m=bulkMatch(r);
   const pot=r.forceNew?bulkMatch({...r,forceNew:false}):m;
   const ex=!!m;
@@ -1713,7 +1742,7 @@ function renderBulk(){
   <td class="r" id="bt${i}">${money(r.total)}</td>
   <td><div class="mu" id="bm${i}" style="margin-bottom:4px">${ex?`<span class="tag">Ya existe</span> ${esc(exName)} <button class="btn g s" style="padding:2px 8px;margin-left:4px" onclick="bulkForceNew(${i},true)">Crear nuevo</button>`:(r.forceNew&&pot?`<span class="tag low">NUEVO (forzado)</span> ${esc(potName)} <button class="btn g s" style="padding:2px 8px;margin-left:4px" onclick="bulkForceNew(${i},false)">Usar existente</button>`:`<span class="tag low">NUEVO</span>`)}</div>
   <div class="acts" style="margin-top:0"><button class="btn s g" onclick="bulkPrice(${i},50)">+50%</button><button class="btn s g" onclick="bulkPrice(${i},100)">+100%</button></div>
-  <div class="mu" id="bp${i}" style="margin-top:3px">${r.pbcv?'BCV '+money(r.pbcv)+' · CASH '+money(r.pcash)+' · ML '+money(r.pml):''}</div></td></tr>`}).join('')}
+  <div class="mu" id="bp${i}" style="margin-top:3px">${r.pbcv?'BCV '+money(r.pbcv)+' · CASH '+money(r.pcash)+' · ML '+money(r.pml)+' · Cashea '+money(r.pcashea||casheaPrice(r.pbcv)):''}</div></td></tr>`}).join('')}
  <tr><td colspan="4" class="r"><b>Totales</b></td><td class="r"><b>${bulkUnid()}</b></td><td></td><td class="r"><b>${money(bulkCosto())}</b></td><td></td></tr></table></div>
  ${BLK.malas.length?`<div class="mu" style="margin-top:8px;display:flex;align-items:center;gap:6px">${ico('alert')} ${BLK.malas.length} ${pl(BLK.malas.length,'línea no entendida','líneas no entendidas')} (revisa el formato):</div><div class="mu" style="white-space:pre-wrap;background:var(--bg2);padding:8px;border-radius:8px">${esc(BLK.malas.join('\n'))}</div>`:''}`;
 }
@@ -1735,7 +1764,7 @@ function bulkPrice(i,pct){
  r.pcash=cashOf(r.pbcv);
  r.pml=Math.round(mlPrice(r.pcash)*100)/100;
  const e=$('#bp'+i);
- if(e)e.innerHTML='BCV '+money(r.pbcv)+' · CASH '+money(r.pcash)+' · ML '+money(r.pml);
+ if(e)e.innerHTML='BCV '+money(r.pbcv)+' · CASH '+money(r.pcash)+' · ML '+money(r.pml)+' · Cashea '+money(r.pcashea||casheaPrice(r.pbcv));
 }
 function bulkPriceAll(pct){BLK.rows.forEach((r,i)=>bulkPrice(i,pct))}
 function bulkRm(i){BLK.rows.splice(i,1);renderBulk()}
@@ -1885,10 +1914,10 @@ function bulkGuarda(){
    p.stock+=r.qty; p.cost=+r.cost||0;
    const pct=r.pct||100;
    const b2=Math.round((+r.cost||0)*(1+pct/100)*10000)/10000;
-   p.base=b2; p.pbcv=Math.round(b2*(1+difPct()/100)*100)/100; p.pcash=cashOf(p.pbcv); p.pml=Math.round(mlPrice(p.pcash)*100)/100; p.price=p.pbcv;
+   p.base=b2; p.pbcv=Math.round(b2*(1+difPct()/100)*100)/100; p.pcash=cashOf(p.pbcv); p.pml=Math.round(mlPrice(p.pcash)*100)/100; p.pcashea=Math.round(casheaPrice(p.pbcv)*100)/100; p.price=p.pbcv;
    if(code && !p.code) p.code=code;
    if(r.brand && !p.brand) p.brand=r.brand;
-   const patch={stock:p.stock,cost:p.cost,base:p.base,pbcv:p.pbcv,pcash:p.pcash,pml:p.pml,price:p.price,code:p.code||'',brand:p.brand||''};
+   const patch={stock:p.stock,cost:p.cost,base:p.base,pbcv:p.pbcv,pcash:p.pcash,pml:p.pml,pcashea:p.pcashea,price:p.price,code:p.code||'',brand:p.brand||''};
    const ex=patches.find(x=>x[0]===p.id);
    if(ex)Object.assign(ex[1],patch);else patches.push([p.id,patch]);
   } else {
@@ -1896,7 +1925,7 @@ function bulkGuarda(){
    const base=Math.round((+r.cost||0)*(1+pct/100)*10000)/10000;
    const pbcv=Math.round(base*(1+difPct()/100)*100)/100;
    const pcash=cashOf(pbcv);
-   p={id:uid(),ts:Date.now(),name:r.name,code,brand:r.brand||'',cost:+r.cost||0,base,cman:false,pbcv,price:pbcv,pcash,pml:Math.round(mlPrice(pcash)*100)/100,mman:false,stock:r.qty,min:1,img:''};
+   p={id:uid(),ts:Date.now(),name:r.name,code,brand:r.brand||'',cost:+r.cost||0,base,cman:false,pbcv,price:pbcv,pcash,pml:Math.round(mlPrice(pcash)*100)/100,mman:false,pcashea:Math.round(casheaPrice(pbcv)*100)/100,casheaMan:false,stock:r.qty,min:1,img:''};
    db.parts.unshift(p);if(!ps.includes(p))ps.push(p);
   }
   return{id:p.id,code:p.code||code,brand:p.brand||r.brand||'',name:p.name||r.name,qty:r.qty,cost:+r.cost||0};
@@ -2432,12 +2461,12 @@ function waCredito(id){
 }
 
 /* ---------- CIERRE DE CAJA ---------- */
-const CJ_MET=['Efectivo','Pago móvil','Transferencia','Punto de venta','Zelle','Otro'];
+const CJ_MET=['Efectivo','Pago móvil','Transferencia','Punto de venta','Zelle','Cashea','Otro'];
 let cajaDay=dISO(0);
 function diaRange(day){const a=new Date(String(day)+'T00:00:00');const b=new Date(a);b.setDate(b.getDate()+1);return[a,b]}
 function saldoCreditoDia(f,day){const p=(f.abonos||[]).filter(x=>String(x.fecha||'')<=day).reduce((t,x)=>t+(+x.usd||0),0);return Math.max(0,Math.round(((+f.total||0)-p)*100)/100)}
 function ventasCobradas(a,b){
- const cont=db.notes.filter(n=>!n.void&&n.pay!=='Crédito'&&new Date(n.date)>=a&&new Date(n.date)<b).reduce((t,n)=>t+(+n.total||0),0);
+ const cont=db.notes.filter(n=>{if(n.void||n.pay==='Crédito')return false; if(n.pay==='Cashea'&&!n.casheaLiq)return false; const d=n.pay==='Cashea'&&n.casheaLiq&&n.casheaLiqDate?new Date(String(n.casheaLiqDate)+'T12:00:00'):new Date(n.date); return d>=a&&d<b}).reduce((t,n)=>t+(+n.total||0),0);
  let ab=0;(db.creditos||[]).forEach(f=>(f.abonos||[]).forEach(x=>{const d=new Date(String(x.fecha||'')+'T12:00:00');if(d>=a&&d<b)ab+=(+x.usd||0)}));
  return Math.round((cont+ab)*100)/100;
 }
@@ -2450,10 +2479,18 @@ function creditoPendienteDia(day){
 function cajaData(day){
  const[a,b]=diaRange(day);
  const ns=db.notes.filter(n=>!n.void&&new Date(n.date)>=a&&new Date(n.date)<b);
- const ventas={},abonos={};let ventasCont=0,creditoTot=0;
+ const ventas={},abonos={};let ventasCont=0,creditoTot=0,casheaPend=0,casheaLiqTot=0;
  ns.forEach(n=>{const t=+n.total||0;
   if(n.pay==='Crédito'){const cr=(db.creditos||[]).find(f=>f.no===n.no);creditoTot+=cr?saldoCreditoDia(cr,day):t;return}
+  if(n.pay==='Cashea'){
+   if(n.casheaLiq && (!n.casheaLiqDate||String(n.casheaLiqDate)===day)){ventasCont+=t;const k='Cashea';ventas[k]=(ventas[k]||0)+t;casheaLiqTot+=t}
+   else if(n.casheaLiq && String(n.casheaLiqDate)!==day){ /* liquidado otro día, no contar aquí */ }
+   else {casheaPend+=t}
+   return;
+  }
   ventasCont+=t;const k=CJ_MET.includes(n.pay)?n.pay:'Otro';ventas[k]=(ventas[k]||0)+t});
+ // Cashea liquidadas hoy pero vendidas otro día
+ db.notes.filter(n=>!n.void&&n.pay==='Cashea'&&n.casheaLiq&&String(n.casheaLiqDate||'')===day).forEach(n=>{const d=new Date(n.date);if(d>=a&&d<b)return; const t=+n.total||0; ventasCont+=t; ventas['Cashea']=(ventas['Cashea']||0)+t; casheaLiqTot+=t});
  let abonosTot=0;
  (db.creditos||[]).forEach(f=>(f.abonos||[]).forEach(x=>{if(String(x.fecha||'')!==day)return;const k=CJ_MET.includes(x.met)?x.met:'Efectivo';abonos[k]=(abonos[k]||0)+(+x.usd||0);abonosTot+=(+x.usd||0)}));
  const gLs=(db.gastos||[]).filter(g=>g.pagado&&String(g.pago||'')===day);
@@ -2461,7 +2498,7 @@ function cajaData(day){
  const esp={};CJ_MET.forEach(k=>esp[k]=Math.round(((ventas[k]||0)+(abonos[k]||0))*100)/100);
  const esperado=Math.round(CJ_MET.reduce((t,k)=>t+esp[k],0)*100)/100;
  const ventasTot=Math.round((ventasCont+abonosTot)*100)/100;
- return{ns,ventas,ventasCont:Math.round(ventasCont*100)/100,ventasTot,creditoTot:Math.round(creditoTot*100)/100,abonos,abonosTot:Math.round(abonosTot*100)/100,gastos,gLs,esp,esperado};
+ return{ns,ventas,ventasCont:Math.round(ventasCont*100)/100,ventasTot,creditoTot:Math.round(creditoTot*100)/100,casheaPend:Math.round(casheaPend*100)/100,casheaLiqTot:Math.round(casheaLiqTot*100)/100,abonos,abonosTot:Math.round(abonosTot*100)/100,gastos,gLs,esp,esperado};
 }
 function repuestosDia(day){
  const[a,b]=diaRange(day),M=new Map();
@@ -2521,6 +2558,7 @@ function renderCaja(){
  </div>`;
  const metRows=CJ_MET.filter(k=>d.ventas[k]||d.abonos[k]).map(k=>`<div class="list-row" style="cursor:default"><div class="thumb">${ico('dollar')}</div><div class="list-main"><div class="list-title">${k}</div><div class="list-meta">Ventas ${money(d.ventas[k]||0)}${d.abonos[k]?` · Abonos ${money(d.abonos[k])}`:''}</div></div><div class="list-amount">${money((d.ventas[k]||0)+(d.abonos[k]||0))}</div></div>`);
  if(d.creditoTot)metRows.push(`<div class="list-row" style="cursor:default"><div class="thumb">${ico('users')}</div><div class="list-main"><div class="list-title">Crédito pendiente</div><div class="list-meta">No se suma hasta que lo paguen</div></div><div class="list-amount" style="opacity:.55">${money(d.creditoTot)}</div></div>`);
+  if(d.casheaPend)metRows.push(`<div class="list-row" style="cursor:default"><div class="thumb">${ico('dollar')}</div><div class="list-main"><div class="list-title">Cashea pendiente de liquidación</div><div class="list-meta">Se suma cuando Cashea lo liquide</div></div><div class="list-amount" style="opacity:.55">${money(d.casheaPend)}</div></div>`);
  if(d.gastos)metRows.push(`<div class="list-row" style="cursor:default"><div class="thumb">${ico('wallet')}</div><div class="list-main"><div class="list-title">Gastos pagados</div><div class="list-meta">No se descuenta · solo control</div></div><div class="list-amount">${money(d.gastos)}</div></div>`);
  const metHtml=metRows.length?metRows.join(''):`<div class="empty-mini">${ico('receipt')}<span>Sin movimientos este día</span></div>`;
  const abL=[];(db.creditos||[]).forEach(f=>(f.abonos||[]).forEach(x=>{if(String(x.fecha||'')===cajaDay)abL.push({...x,cliente:f.cliente,no:f.no,credito:f.id})}));
@@ -2566,6 +2604,7 @@ function waCierre(){
  let t='*GL Multitienda · Cierre de caja*\n'+fFec(cajaDay)+'\n\n';
  CJ_MET.forEach(k=>{const e=d.esp[k]||0,c=saved&&saved.contado?saved.contado[k]:null;if(e||c)t+='• '+k+': esperado '+money(e)+(c!=null?' · contado '+money(c):'')+'\n'});
  if(d.creditoTot)t+='• Crédito pendiente: '+money(d.creditoTot)+' (no se suma hasta que lo paguen)\n';
+  if(d.casheaPend)t+='• Cashea pendiente de liquidación: '+money(d.casheaPend)+' (no se suma hasta que Cashea liquide)\n';
  if(d.gastos)t+='• Gastos del día: '+money(d.gastos)+' (solo control, no afecta la caja)\n';
  t+='\nVendido y cobrado: '+money(d.ventasTot)+'\nEsperado en caja: '+money(d.esperado);
  if(saved)t+='\nDiferencia: '+((saved.difTotal>0?'+':saved.difTotal<0?'−':'')+money(Math.abs(saved.difTotal)));
@@ -2579,9 +2618,43 @@ function zoom(id){const p=find(id);if(!p||!p.img)return;
 $('#modal').addEventListener('click',e=>{if(e.target.id==='modal')closeM()});
 function moreNotes(){return notesAll?'':`<div class="notice-bar">${ico('clock')}<span>Mostrando las notas de los últimos 60 días.</span><button class="btn s g" onclick="loadAllNotes()">Ver notas anteriores</button></div>`}
 function setNotesFil(v){notesFil=v;renderNotes()}
+function dYMD(dt){return dt.getFullYear()+'-'+String(dt.getMonth()+1).padStart(2,'0')+'-'+String(dt.getDate()).padStart(2,'0')}
+function casheaWed(d){const dt=new Date(String(d||'').slice(0,10)+'T12:00:00'); const day=dt.getDay(); const daysToSun=(7-day)%7; dt.setDate(dt.getDate()+daysToSun+3); return dYMD(dt)}
+function casheaWeekLabel(wed){const pay=new Date(String(wed)+'T12:00:00'); const sun=new Date(pay); sun.setDate(sun.getDate()-3); return 'Cierre dom '+fFec(dYMD(sun))+' · Pago mié '+fFec(wed)}
+function renderCashea(){
+ const ns=db.notes.filter(n=>!n.void&&n.pay==='Cashea').slice().sort((a,b)=>new Date(b.date)-new Date(a.date));
+ const totV=ns.reduce((s,n)=>s+(+n.total||0),0);
+ const totIni=ns.reduce((s,n)=>s+(+n.casheaInicial||0),0);
+ const totFin=ns.reduce((s,n)=>s+(+n.casheaNet!=null?+n.casheaNet:Math.max(0,(+n.total||0)-(+n.casheaInicial||0))),0);
+ const pend=ns.filter(n=>!n.casheaLiq);
+ const liq=ns.filter(n=>n.casheaLiq);
+ const pendAmt=pend.reduce((s,n)=>s+(+n.casheaNet!=null?+n.casheaNet:Math.max(0,(+n.total||0)-(+n.casheaInicial||0))),0);
+ const liqAmt=liq.reduce((s,n)=>s+(+n.casheaNet!=null?+n.casheaNet:Math.max(0,(+n.total||0)-(+n.casheaInicial||0))),0);
+ const byWeek=new Map();
+ ns.forEach(n=>{const w=casheaWed(n.date); if(!byWeek.has(w))byWeek.set(w,[]); byWeek.get(w).push(n)});
+ const weeks=[...byWeek.keys()].sort((a,b)=>b.localeCompare(a));
+ const weekHtml=weeks.length?weeks.map(w=>{
+  const ws=byWeek.get(w).slice().sort((a,b)=>new Date(b.date)-new Date(a.date));
+  const wTot=ws.reduce((s,n)=>s+(+n.total||0),0);
+  const wIni=ws.reduce((s,n)=>s+(+n.casheaInicial||0),0);
+  const wFin=ws.reduce((s,n)=>s+(+n.casheaNet!=null?+n.casheaNet:Math.max(0,(+n.total||0)-(+n.casheaInicial||0))),0);
+  const allLiq=ws.every(n=>n.casheaLiq);
+  const someLiq=ws.some(n=>n.casheaLiq);
+  const badge=allLiq?'<span class="badge ok">Liquidado</span>':someLiq?'<span class="badge warn">Parcial</span>':'<span class="badge danger">Pendiente</span>';
+  const rows=ws.map(n=>{const fin=(+n.casheaNet!=null?+n.casheaNet:Math.max(0,(+n.total||0)-(+n.casheaInicial||0))); return `<tr style="cursor:pointer" onclick="showNote(${n.no})"><td>${new Date(n.date).toLocaleDateString('es')}</td><td>N.º ${String(n.no).padStart(5,'0')} · ${esc(n.client)}</td><td class="r">${money(n.total)}</td><td class="r">${money(+n.casheaInicial||0)}</td><td class="r">${money(fin)}</td><td>${n.casheaLiq?'<span class="badge ok">Liquidado</span>':'<span class="badge warn">Pendiente</span>'}</td></tr>`}).join('');
+  return `<section class="panel" style="margin-bottom:14px"><div class="panel-head"><div><div class="panel-title">Semana: ${casheaWeekLabel(w)}</div><div class="panel-sub">${ws.length} ${pl(ws.length,'venta','ventas')}</div></div><div style="display:flex;gap:8px;align-items:center">${badge}<button class="btn s g" onclick="toggleCasheaWeek('${w}',${allLiq?'false':'true'});setTimeout(renderCashea,50)">${allLiq?'Marcar pendiente':'Marcar liquidada'}</button></div></div>
+  <div class="mini-stats" style="margin:0 0 10px"><div class="mini-stat"><span>Total vendido</span><b>${money(wTot)}</b></div><div class="mini-stat"><span>Iniciales cobradas</span><b>${money(wIni)}</b></div><div class="mini-stat"><span>Cashea debe pagar</span><b>${money(wFin)}</b></div></div>
+  <div style="overflow:auto"><table class="simple-table"><thead><tr><th>Fecha</th><th>Nota / Cliente</th><th class="r">Total</th><th class="r">Inicial</th><th class="r">Cashea debe</th><th>Estado</th></tr></thead><tbody>${rows}</tbody></table></div></section>`;
+ }).join(''):`<div class="empty-state"><div class="empty-ico">${ico('dollar')}</div><h3>No hay ventas por Cashea</h3><p>Cuando registres ventas con forma de pago Cashea, aparecerán aquí.</p></div>`;
+ $('#app').innerHTML=`<section class="dash-head"><div class="dash-copy"><p class="eyebrow">Control interno</p><h2>Cashea</h2><p>Reporte completo de ventas Cashea, iniciales cobradas, saldo que Cashea debe pagar y liquidaciones semanales (cierre domingo, pago miércoles).</p></div></section>
+ <div class="mini-stats" style="margin-bottom:14px"><div class="mini-stat"><span>Total vendido (Cashea)</span><b>${money(totV)}</b><div class="sub">${ns.length} ${pl(ns.length,'venta','ventas')}</div></div><div class="mini-stat"><span>Iniciales cobradas</span><b>${money(totIni)}</b></div><div class="mini-stat"><span>Cashea debe pagar (total)</span><b>${money(totFin)}</b></div><div class="mini-stat"><span>Pendiente por liquidar</span><b>${money(pendAmt)}</b><div class="sub">${pend.length} ${pl(pend.length,'venta','ventas')}</div></div><div class="mini-stat"><span>Ya liquidado</span><b>${money(liqAmt)}</b><div class="sub">${liq.length} ${pl(liq.length,'venta','ventas')}</div></div></div>
+ ${weekHtml}`;
+}
 function renderNotes(){
  const anul=db.notes.filter(n=>n.void).length,abL=abonosAll(),abTot=Math.round(abL.reduce((t,x)=>t+(+x.usd||0),0)*100)/100;
- const seg=`<div class="seg"><button class="${notesFil==='notas'?'on':''}" onclick="setNotesFil('notas')">Notas</button><button class="${notesFil==='abonos'?'on':''}" onclick="setNotesFil('abonos')">Abonos${abL.length?' · '+abL.length:''}</button></div>`;
+ const casheaNs=db.notes.filter(n=>!n.void&&n.pay==='Cashea');
+ const seg=`<div class="seg"><button class="${notesFil==='notas'?'on':''}" onclick="setNotesFil('notas')">Notas</button><button class="${notesFil==='abonos'?'on':''}" onclick="setNotesFil('abonos')">Abonos${abL.length?' · '+abL.length:''}</button><button class="${notesFil==='cashea'?'on':''}" onclick="setNotesFil('cashea')">Cashea${casheaNs.length?' · '+casheaNs.length:''}</button></div>`;
+ if(notesFil==='cashea'){renderCasheaNotes(seg,casheaNs); return}
  if(notesFil==='abonos'){
   const html=abL.length?`<div class="list-card">${abL.map(x=>{const f=x.credito,pag=fPagado(f);
    return `<div class="doc-row" onclick="showCredito('${f.id}')"><div class="doc-ico ${pag?'ok':'warn'}">${ico('dollar')}</div>
@@ -2598,22 +2671,67 @@ function renderNotes(){
  $('#app').innerHTML=moreNotes()+`<div class="page-toolbar">${seg}<span class="badge info">${db.notes.length} nota${db.notes.length===1?'':'s'}</span>${anul?`<span class="badge danger">${anul} anulada${anul===1?'':'s'}</span>`:''}<div class="toolbar-actions"><button class="btn g s" onclick="openHistorialVentas({day:dISO(0),partId:'',q:''})">${ico('clock')} Historial</button>${anul?`<button class="btn g s" style="color:var(--danger)" onclick="purgeVoidNotes()">${ico('trash')} Borrar anuladas</button>`:''}</div></div>
  <div class="list-card">${db.notes.map(n=>{const cr=crNo.get(n.no);
   return `<div class="doc-row" onclick="showNote(${n.no})"><div class="doc-ico ${n.void?'warn':'ok'}">${ico('receipt')}</div>
- <div class="doc-main"><div class="doc-title" ${n.void?'style="text-decoration:line-through"':''}>Nota N.º ${String(n.no).padStart(5,'0')} · ${esc(n.client)}</div><div class="doc-meta"><span>${new Date(n.date).toLocaleString('es')}</span><span>·</span><span>${esc(n.pay||'Sin pago')}</span>${n.ci?`<span>·</span><span>${esc(n.ci)}</span>`:''}${n.void?'<span class="badge danger">Anulada</span>':''}</div>
+ <div class="doc-main"><div class="doc-title" ${n.void?'style="text-decoration:line-through"':''}>Nota N.º ${String(n.no).padStart(5,'0')} · ${esc(n.client)}</div><div class="doc-meta"><span>${new Date(n.date).toLocaleString('es')}</span><span>·</span><span>${esc(n.pay||'Sin pago')}</span>${n.ci?`<span>·</span><span>${esc(n.ci)}</span>`:''}${n.pay==='Cashea'?`<span class="badge ${n.casheaLiq?'ok':'warn'}">${n.casheaLiq?'Cashea liquidada':'Cashea pendiente'}</span>`:''}${n.void?'<span class="badge danger">Anulada</span>':''}</div>
  ${cr?`<div class="doc-meta" style="margin-top:5px"><span class="badge ${fPagado(cr)?'ok':'warn'}">${fPagado(cr)?'Crédito pagado':'Crédito pendiente'}</span><span>Abonado ${money(fAbonado(cr))} de ${money(cr.total)}</span><span>·</span><span>Saldo ${money(fSaldo(cr))}</span></div>`:''}</div>
  <div class="doc-amount" ${n.void?'style="text-decoration:line-through;color:var(--danger)"':''}>${money(n.total)}</div></div>`}).join('')}</div>`;
+}
+function toggleCasheaWeek(wed,liq){
+ const day=liq?dISO(0):'';
+ const ns=db.notes.filter(n=>!n.void&&n.pay==='Cashea'&&casheaWed(n.date)===wed);
+ ns.forEach(n=>{n.casheaLiq=!!liq; n.casheaLiqDate=liq?day:'';});
+ if(R){commit([],ns)} else save();
+ renderNotes();
+}
+function toggleCasheaLiq(no){
+ const n=db.notes.find(x=>x.no===no); if(!n||n.pay!=='Cashea')return;
+ n.casheaLiq=!n.casheaLiq; n.casheaLiqDate=n.casheaLiq?dISO(0):'';
+ if(R){commit([],[n])} else save();
+ if(view==='cashea')renderCashea(); else if(notesFil==='cashea')renderNotes(); else showNote(no);
+}
+function renderCasheaNotes(seg,casheaNs){
+ const byWeek=new Map();
+ casheaNs.forEach(n=>{const w=casheaWed(n.date); if(!byWeek.has(w))byWeek.set(w,[]); byWeek.get(w).push(n)});
+ const weeks=[...byWeek.keys()].sort((a,b)=>b.localeCompare(a));
+ const totalAll=casheaNs.reduce((t,n)=>t+(+n.total||0),0);
+ const feeAll=casheaNs.reduce((t,n)=>t+(+n.casheaFee||(casheaFeeAmt(+n.total||0))),0);
+ const netAll=totalAll-feeAll;
+ const pend=casheaNs.filter(n=>!n.casheaLiq);
+ const pendNet=pend.reduce((t,n)=>t+((+n.total||0)-(+n.casheaFee||(casheaFeeAmt(+n.total||0)))),0);
+ const weekHtml=weeks.length?weeks.map(w=>{
+  const ns=byWeek.get(w).slice().sort((a,b)=>new Date(b.date)-new Date(a.date));
+  const tot=ns.reduce((t,n)=>t+(+n.total||0),0);
+  const fee=ns.reduce((t,n)=>t+(+n.casheaFee||(casheaFeeAmt(+n.total||0))),0);
+  const net=tot-fee;
+  const allLiq=ns.every(n=>n.casheaLiq);
+  const someLiq=ns.some(n=>n.casheaLiq);
+  const badge=allLiq?'<span class="badge ok">Liquidado</span>':someLiq?'<span class="badge warn">Parcial</span>':'<span class="badge danger">Pendiente</span>';
+  const rows=ns.map(n=>{const nFee=+n.casheaFee||(casheaFeeAmt(+n.total||0)); const nNet=(+n.total||0)-nFee;
+   return `<div class="doc-row" onclick="showNote(${n.no})"><div class="doc-ico ${n.casheaLiq?'ok':'warn'}">${ico('receipt')}</div>
+   <div class="doc-main"><div class="doc-title">Nota N.º ${String(n.no).padStart(5,'0')} · ${esc(n.client)}</div>
+   <div class="doc-meta"><span>${new Date(n.date).toLocaleDateString('es')}</span>${n.casheaRef?`<span>·</span><span>Ref. ${esc(n.casheaRef)}</span>`:''}<span>·</span><span>${n.casheaLiq?'Liquidada':'Pendiente'}</span></div></div>
+   <div class="doc-amount" style="text-align:right"><div>${money(n.total)}</div><div class="mu" style="font-size:11px">Neto ${money(nNet)}</div></div></div>`}).join('');
+  return `<section class="panel" style="margin-bottom:12px"><div class="panel-head"><div><div class="panel-title">Semana de pago: ${casheaWeekLabel(w)}</div><div class="panel-sub">Cashea paga el miércoles ${fFec(w)} · ${ns.length} ${pl(ns.length,'venta','ventas')}</div></div><div style="display:flex;gap:8px;align-items:center">${badge}<button class="btn s g" onclick="event.stopPropagation();toggleCasheaWeek('${w}',${allLiq?'false':'true'})">${allLiq?'Marcar pendiente':'Marcar liquidada'}</button></div></div>
+  <div class="mini-stats" style="margin:0 0 10px"><div class="mini-stat"><span>Vendido</span><b>${money(tot)}</b></div><div class="mini-stat"><span>Comisión Cashea</span><b>${money(fee)}</b></div><div class="mini-stat"><span>Neto a recibir</span><b>${money(net)}</b></div></div>
+  <div class="list-card">${rows}</div></section>`;
+ }).join(''):`<div class="empty-state"><div class="empty-ico">${ico('dollar')}</div><h3>No hay ventas por Cashea</h3><p>Cuando registres una venta con forma de pago Cashea, aparecerá aquí con su resumen semanal.</p></div>`;
+ $('#app').innerHTML=`<div class="page-toolbar">${seg}<span class="badge info">${casheaNs.length} ${pl(casheaNs.length,'venta','ventas')}</span><span class="badge ${pend.length?'warn':'ok'}">${pend.length?'Pendiente neto '+money(pendNet):'Todo liquidado'}</span></div>
+ <div class="mini-stats" style="margin-bottom:14px"><div class="mini-stat"><span>Total vendido Cashea</span><b>${money(totalAll)}</b></div><div class="mini-stat"><span>Comisión total (${pf(casheaTotal())})</span><b>${money(feeAll)}</b></div><div class="mini-stat"><span>Neto total</span><b>${money(netAll)}</b></div><div class="mini-stat"><span>Pendiente por liquidar</span><b>${money(pendNet)}</b><div class="sub">${pend.length} ${pl(pend.length,'venta','ventas')}</div></div></div>
+ <div class="notice-bar" style="margin-bottom:14px">${ico('clock')}<span><b>Cierre domingo, pago miércoles.</b> Lo que vendas hasta el domingo se agrupa para pagarse el miércoles siguiente. Cuando recibas el pago, marca la semana como liquidada.</span></div>
+ ${weekHtml}`;
 }
 function showNote(no){
  const n=db.notes.find(x=>x.no===no);
  const fdo=(db.creditos||[]).find(x=>x.no===no);
  $('#box').innerHTML=`<div class="note"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><div><h2>GL Multitienda</h2><div style="font-size:13px">Repuestos automotrices</div></div>${LOGO?`<img src="${LOGO.img}" style="max-height:70px;max-width:40%">`:''}</div>
  <h3 style="margin:12px 0 4px">NOTA DE ENTREGA N.º ${String(n.no).padStart(5,'0')}</h3>${n.void?'<div style="color:#b91c1c;font-weight:700">NOTA ANULADA</div>':''}
- <div style="font-size:14px">Fecha: ${new Date(n.date).toLocaleString('es')}<br>Cliente: <b>${esc(n.client)}</b>${n.ci?'<br>Cédula: '+esc(n.ci):''}${n.phone?'<br>Tel: '+esc(n.phone):''}${n.pay?'<br>Pago: '+esc(n.pay)+(n.tier?' · Precio '+(n.tier==='bcv'?'$ BCV':'$ CASH'):''):''}${fdo?'<br>Crédito: abonado '+money(fAbonado(fdo))+' de '+money(fdo.total)+' · saldo '+money(fSaldo(fdo))+(fdo.vence?' · vence '+fFec(fdo.vence):''):''}</div>
+ <div style="font-size:14px">Fecha: ${new Date(n.date).toLocaleString('es')}<br>Cliente: <b>${esc(n.client)}</b>${n.ci?'<br>Cédula: '+esc(n.ci):''}${n.phone?'<br>Tel: '+esc(n.phone):''}${n.pay?'<br>Pago: '+esc(n.pay)+(n.tier?' · Precio '+(n.tier==='bcv'?'$ BCV':n.tier==='cashea'?'$ Cashea':'$ CASH'):''):''}${n.casheaRef?'<br>Ref. Cashea: <b>'+esc(n.casheaRef)+'</b>':''}${fdo?'<br>Crédito: abonado '+money(fAbonado(fdo))+' de '+money(fdo.total)+' · saldo '+money(fSaldo(fdo))+(fdo.vence?' · vence '+fFec(fdo.vence):''):''}</div>
  <div style="overflow-x:auto"><table><tr><th>Cant.</th><th>Descripción</th><th class="r">P. unit.</th><th class="r">Importe</th></tr>
  ${n.items.map(i=>`<tr><td>${i.qty}</td><td>${esc(i.name)}<br><small>${esc(i.code)}</small></td><td class="r">${money(i.price)}</td><td class="r">${money(i.qty*i.price)}</td></tr>`).join('')}
- <tr><td colspan="3" class="r"><b>TOTAL</b></td><td class="r"><b>${money(n.total)}</b></td></tr>${n.bs>0?`<tr><td colspan="3" class="r"><b>TOTAL Bs</b></td><td class="r"><b>Bs ${bsf(n.bs)}</b></td></tr>`:''}</table></div>
+ ${(n.pay==='Cashea'&&(+n.casheaInicial||0)>0)?`<tr><td colspan="3" class="r"><b>Inicial</b></td><td class="r"><b>${money(+n.casheaInicial||0)}${(n.rate||RATE)?` <span class="mu">(Bs ${bsf((+n.casheaInicial||0)*(n.rate||RATE))})</span>`:''}</b></td></tr><tr><td colspan="3" class="r"><b>Préstamo de Cashea</b></td><td class="r"><b>${money(+n.casheaNet!=null?+n.casheaNet:Math.max(0,(+n.total||0)-(+n.casheaInicial||0)))}</b></td></tr><tr><td colspan="3" class="r"><b>TOTAL</b></td><td class="r"><b>${money(n.total)}</b></td></tr>`:`<tr><td colspan="3" class="r"><b>TOTAL</b></td><td class="r"><b>${money(n.total)}</b></td></tr>`}${n.bs>0?`<tr><td colspan="3" class="r"><b>TOTAL Bs</b></td><td class="r"><b>Bs ${bsf(n.bs)}</b></td></tr>`:''}</table></div>
  <div class="sig"><div>Entregado por</div><div>Recibido por</div></div></div>
  ${fdo&&(fdo.abonos||[]).length?`<div class="panel noprint" style="margin-top:12px">${phead('Abonos de este crédito',money(fAbonado(fdo))+' abonado · saldo '+money(fSaldo(fdo)))}<div class="list">${fdo.abonos.slice().sort((a,b)=>String(b.fecha||'').localeCompare(String(a.fecha||''))||((b.ts||0)-(a.ts||0))).map(x=>`<div class="list-row" style="cursor:default"><div class="thumb">${ico('dollar')}</div><div class="list-main"><div class="list-title">${money(x.usd)}${x.mon==='Bs'?` <span class="mu">· Bs ${bsf(x.monto)}</span>`:''}</div><div class="list-meta">${fFec(x.fecha)} · ${esc(x.met||'Efectivo')}${x.nota?' · '+esc(x.nota):''}</div></div></div>`).join('')}</div></div>`:''}
- <div class="row noprint" style="margin-top:12px"><button class="btn" onclick="pdfNote(${n.no})">${ico('download')} Descargar PDF</button><button class="btn ok" onclick="pdfNote(${n.no},true)">${ico('users')} WhatsApp</button><button class="btn g" onclick="window.print()">${ico('print')} Imprimir</button>${n.void?'':`<button class="btn g" onclick="editBs(${n.no})">Cambiar Bs</button><button class="btn g" onclick="voidNote(${n.no})">${ico('alert')} Anular nota</button>`}${fdo?`<button class="btn g" onclick="showCredito('${fdo.id}')">${ico('users')} Ver crédito</button>`:''}<button class="btn danger" onclick="delNote(${n.no})">${ico('trash')} Borrar</button><button class="btn g" onclick="closeM()">Cerrar</button></div>`;
+    ${n.pay==='Cashea'?`<div class="panel noprint" style="margin-top:12px"><div class="panel-head"><div><div class="panel-title">Control interno Cashea</div><div class="panel-sub">Esto no aparece en la nota para el cliente</div></div><span class="badge ${n.casheaLiq?'ok':'warn'}">${n.casheaLiq?'Liquidado':'Pendiente'}</span></div><div class="list" style="gap:6px"><div class="list-row" style="cursor:default"><div class="list-main"><div class="list-title">Total venta</div></div><div class="list-amount">${money(n.total)}</div></div><div class="list-row" style="cursor:default"><div class="list-main"><div class="list-title">Inicial pagada por cliente</div></div><div class="list-amount">${money(+n.casheaInicial||0)}</div></div><div class="list-row" style="cursor:default"><div class="list-main"><div class="list-title">Cashea debe pagar</div></div><div class="list-amount" style="color:#16a34a;font-weight:800">${money(+n.casheaNet!=null?+n.casheaNet:Math.max(0,(+n.total||0)-(+n.casheaInicial||0)))}</div></div></div></div>`:''}
+  <div class="row noprint" style="margin-top:12px"><button class="btn" onclick="pdfNote(${n.no})">${ico('download')} Descargar PDF</button><button class="btn ok" onclick="pdfNote(${n.no},true)">${ico('users')} WhatsApp</button><button class="btn g" onclick="window.print()">${ico('print')} Imprimir</button>${n.void?'':`<button class="btn g" onclick="editBs(${n.no})">Cambiar Bs</button><button class="btn g" onclick="voidNote(${n.no})">${ico('alert')} Anular nota</button>`}${fdo?`<button class="btn g" onclick="showCredito('${fdo.id}')">${ico('users')} Ver crédito</button>`:''}${n.pay==='Cashea'&&!n.void?`<button class="btn g" onclick="toggleCasheaLiq(${n.no})">${ico('dollar')} ${n.casheaLiq?'Marcar pendiente':'Marcar liquidada'}</button>`:''}<button class="btn danger" onclick="delNote(${n.no})">${ico('trash')} Borrar</button><button class="btn g" onclick="closeM()">Cerrar</button></div>`;
  $('#modal').classList.add('on');
 }
 function clients(){
@@ -2670,11 +2788,12 @@ function setLogo(inp){
  rd.readAsDataURL(f);
 }
 function delLogo(){if(!confirm('¿Quitar el logo?'))return;LOGO=null;try{if(R)R.doc('config/logo').delete().catch(se);else localStorage.removeItem('glm_logo')}catch(e){}render()}
-function bsNow(){const t=total();if(bsMan&&bsMan.for===t)return +bsMan.v||0;return RATE?Math.round(t*RATE*100)/100:0}
-function bsVal(){const t=total();if(bsMan&&bsMan.for!==t)bsMan=null;return bsMan?bsMan.v:(RATE?Math.round(t*RATE*100)/100:'')}
+function cobradoTotal(){return payMethod==='Cashea'?Math.min(Math.max(0,+casheaInicial||0),total()):total()}
+function bsNow(){const t=cobradoTotal();if(bsMan&&bsMan.for===t)return +bsMan.v||0;return RATE?Math.round(t*RATE*100)/100:0}
+function bsVal(){const t=cobradoTotal();if(bsMan&&bsMan.for!==t)bsMan=null;return bsMan?bsMan.v:(RATE?Math.round(t*RATE*100)/100:'')}
 function bsIn(v){bsMan={v:v===''?'':+v,for:total()}}
 function bsAuto(){bsMan=null;renderCart()}
-function bsBox(){return RATE?`<label class="mu" style="display:block;margin-top:-4px">Total cobrado en Bs (tasa ${bsf(RATE)}) · <a href="#" onclick="bsAuto();return false">automático</a></label><input type="number" step="0.01" inputmode="decimal" value="${bsVal()}" oninput="bsIn(this.value)" placeholder="Vacío = no mostrar Bs en la nota">`:'<div class="mu">Tasa BCV no disponible: ábrela desde la calculadora para escribirla.</div>'}
+function bsBox(){return RATE?`<label class="mu" style="display:block;margin-top:-4px">${payMethod==='Cashea'?'Inicial cobrada en Bs':'Total cobrado en Bs'} (tasa ${bsf(RATE)}) · <a href="#" onclick="bsAuto();return false">automático</a></label><input type="number" step="0.01" inputmode="decimal" value="${bsVal()}" oninput="bsIn(this.value)" placeholder="Vacío = no mostrar Bs en la nota">`:'<div class="mu">Tasa BCV no disponible: ábrela desde la calculadora para escribirla.</div>'}
 function editBs(no){
  const n=db.notes.find(x=>x.no===no);if(!n)return;
  $('#box').innerHTML=`<h3 style="margin:0">Total en Bs · Nota N.º ${String(no).padStart(5,'0')}</h3><div class="mu">Total ${money(n.total)}${n.rate?' · tasa '+bsf(n.rate):''}</div><label>Cobrado en Bs (vacío = no mostrar Bs en la nota)</label><input id="bs_e" type="number" step="0.01" inputmode="decimal" value="${n.bs||''}"><div class="row" style="margin-top:14px"><button class="btn" onclick="saveBs(${no})">Guardar</button><button class="btn g" onclick="closeM()">Cancelar</button></div>`;
@@ -2690,7 +2809,7 @@ function waText(n){
  const pad=String(n.no).padStart(5,'0');
  let t='*GL Multitienda*\nNota de entrega N.º '+pad+'\nFecha: '+new Date(n.date).toLocaleDateString('es')+'\nCliente: '+n.client+(n.ci?' (C.I. '+n.ci+')':'')+'\n\n';
  n.items.forEach(i=>t+=i.qty+' x '+i.name+' – '+money(i.qty*i.price)+'\n');
- t+='\n*Total: '+money(n.total)+'*'+(n.bs>0?'\nTotal Bs: Bs '+bsf(n.bs):'')+(n.pay?'\nPago: '+n.pay:'');
+    if(n.pay==='Cashea'&&(+n.casheaInicial||0)>0){const iniBs=(n.rate||RATE)?' (Bs '+bsf((+n.casheaInicial||0)*(n.rate||RATE))+')':'';t+='\nInicial: '+money(+n.casheaInicial||0)+iniBs+'\nPréstamo de Cashea: '+money(+n.casheaNet!=null?+n.casheaNet:Math.max(0,(+n.total||0)-(+n.casheaInicial||0)))+'\n*Total: '+money(n.total)+'*'+(n.bs>0?'\nTotal Bs: Bs '+bsf(n.bs):'')+(n.pay?'\nPago: '+n.pay+(n.casheaRef?' · Ref. Cashea '+n.casheaRef:''):'')}else{t+='\n*Total: '+money(n.total)+'*'+(n.bs>0?'\nTotal Bs: Bs '+bsf(n.bs):'')+(n.pay?'\nPago: '+n.pay+(n.casheaRef?' · Ref. Cashea '+n.casheaRef:''):'')}
  const ph=waNum(n.phone);
  window.open('https://wa.me/'+(ph?ph+'?text=':'?text=')+encodeURIComponent(t),'_blank');
 }
@@ -2863,7 +2982,7 @@ async function pdfNote(no,share){
   y+=5;t(L,'Cliente: '+n.client);
   if(n.ci){y+=5;t(L,'Cédula: '+n.ci)}
   if(n.phone){y+=5;t(L,'Teléfono: '+n.phone)}
-  if(n.pay){y+=5;t(L,'Forma de pago: '+n.pay+(n.tier?' · Precio '+(n.tier==='bcv'?'$ BCV':'$ CASH'):''))}
+    if(n.pay){y+=5;t(L,'Forma de pago: '+n.pay+(n.tier?' · Precio '+(n.tier==='bcv'?'$ BCV':n.tier==='cashea'?'$ Cashea':'$ CASH'):'')+(n.casheaRef?' · Ref. Cashea: '+n.casheaRef:''))}
   if(n.void){y+=6;f(1);d.setTextColor(200,0,0);t(L,'*** NOTA ANULADA ***');d.setTextColor(0,0,0);f()}
   y+=8;f(1);t(L,'Cant.');t(30,'Descripción');t(165,'P. unit.',{align:'right'});t(R2,'Importe',{align:'right'});
   y+=2;d.line(L,y,R2,y);f();
@@ -2873,7 +2992,7 @@ async function pdfNote(no,share){
    y+=6;t(L,i.qty);d.text(ls,30,y);t(165,money(i.price),{align:'right'});t(R2,money(i.qty*i.price),{align:'right'});
    y+=(ls.length-1)*5+2;d.setDrawColor(200);d.line(L,y,R2,y);
   }
-  y+=8;f(1);d.setFontSize(12);t(165,'TOTAL',{align:'right'});t(R2,money(n.total),{align:'right'});
+  if(n.pay==='Cashea'&&(+n.casheaInicial||0)>0){const iniBs=(n.rate||RATE)?' (Bs '+bsf((+n.casheaInicial||0)*(n.rate||RATE))+')':'';y+=8;f(1);d.setFontSize(10);t(165,'Inicial',{align:'right'});t(R2,money(+n.casheaInicial||0)+iniBs,{align:'right'});y+=6;t(165,'Préstamo de Cashea',{align:'right'});t(R2,money(+n.casheaNet!=null?+n.casheaNet:Math.max(0,(+n.total||0)-(+n.casheaInicial||0))),{align:'right'});y+=6;d.setFontSize(12);t(165,'TOTAL',{align:'right'});t(R2,money(n.total),{align:'right'});}else{y+=8;f(1);d.setFontSize(12);t(165,'TOTAL',{align:'right'});t(R2,money(n.total),{align:'right'});}
   if(n.bs>0){y+=6;t(165,'TOTAL Bs',{align:'right'});t(R2,'Bs '+bsf(n.bs),{align:'right'});}
   if(y>230){d.addPage();y=20}
   y+=35;d.setDrawColor(0);d.line(L,y,80,y);d.line(120,y,R2,y);y+=5;f();d.setFontSize(10);t(47,'Entregado por',{align:'center'});t(160,'Recibido por',{align:'center'});

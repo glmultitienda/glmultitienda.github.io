@@ -1,4 +1,4 @@
-const CACHE = 'gl-multitienda-v25';
+﻿const CACHE = 'gl-multitienda-v42';
 const CORE = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png', './apple-touch-icon.png', './assets/dashboard-hero.png', './assets/app-resumen.png', './assets/app-inventario.png', './assets/app-vender.png', './assets/app-notas.png', './assets/app-movil.png'];
 
 self.addEventListener('install', e => {
@@ -20,7 +20,7 @@ self.addEventListener('fetch', e => {
   try { u = new URL(r.url); } catch (_) { return; }
   if (u.origin !== location.origin) return; // Firebase y CDNs siempre van a la red
 
-  // Navegaciones: primero red (para que siempre reciba actualizaciones), caché solo como respaldo offline
+  // Navegaciones: primero red (para que siempre reciba actualizaciones), cachÃ© solo como respaldo offline
   if (r.mode === 'navigate') {
     e.respondWith(
       fetch(r)
@@ -34,7 +34,7 @@ self.addEventListener('fetch', e => {
     return;
   }
 
-  // Estáticos: caché primero, red como respaldo
+  // EstÃ¡ticos: cachÃ© primero, red como respaldo
   e.respondWith(
     caches.match(r).then(m => m || fetch(r).then(res => {
       const cp = res.clone();
@@ -43,3 +43,20 @@ self.addEventListener('fetch', e => {
     }))
   );
 });
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
