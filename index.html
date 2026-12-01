@@ -1220,12 +1220,14 @@ function render(){
 const startOf=d=>{const x=new Date(d);x.setHours(0,0,0,0);return x};
 const notesIn=(a,b)=>db.notes.filter(n=>!n.void&&new Date(n.date)>=a&&new Date(n.date)<b);
 const sumTot=l=>l.reduce((a,n)=>a+(+n.total||0),0);
+const noteVenta=n=>{if(n.pay!=='Crédito')return +n.total||0;const cr=(db.creditos||[]).find(f=>f.no===n.no);return Math.max(0,(+n.total||0)-(cr?fSaldo(cr):(+n.total||0)));};
+const sumVenta=l=>l.reduce((a,n)=>a+noteVenta(n),0);
 const noteProfit=n=>(n.items||[]).reduce((a,i)=>a+(i.cost!=null?(+i.qty||0)*((+i.price||0)-(+i.cost||0)):0),0);
 const PALETTE=['var(--acc)','var(--ok)','var(--wa)','var(--purple)','var(--danger)','var(--mu)'];
 const phead=(t,s,extra='')=>`<div class="panel-head"><div><h3 class="panel-title">${t}</h3><p class="panel-sub">${s}</p></div>${extra}</div>`;
 function moneyShort(v){v=+v||0;if(v>=1000)return '$'+(v/1000).toLocaleString('de-DE',{maximumFractionDigits:1})+'k';return '$'+v.toLocaleString('de-DE',{maximumFractionDigits:0})}
 function payEntries(list){
- const m=new Map();list.forEach(n=>{const k=n.pay||'Sin especificar';m.set(k,(m.get(k)||0)+(+n.total||0))});
+ const m=new Map();list.forEach(n=>{const k=n.pay||'Sin especificar';m.set(k,(m.get(k)||0)+noteVenta(n))});
  return [...m.entries()].sort((a,b)=>b[1]-a[1]);
 }
 function donutHtml(entries,tot){
@@ -1247,7 +1249,7 @@ function renderDash(){
  const yStart=new Date(today);yStart.setDate(yStart.getDate()-1);
  const monthStart=new Date(now.getFullYear(),now.getMonth(),1);
  const tNotes=notesIn(today,tomorrow),yNotes=notesIn(yStart,today),mNotes=notesIn(monthStart,tomorrow);
- const tTot=ventasCobradas(today,tomorrow),yTot=ventasCobradas(yStart,today),mTot=sumTot(mNotes),mProfit=mNotes.reduce((a,n)=>a+noteProfit(n),0),mExp=sumGastos(monthStart,tomorrow),gPendN=(db.gastos||[]).filter(g=>!g.pagado).length;
+ const tTot=ventasCobradas(today,tomorrow),yTot=ventasCobradas(yStart,today),mTot=sumVenta(mNotes),mProfit=mNotes.reduce((a,n)=>a+noteProfit(n),0),mExp=sumGastos(monthStart,tomorrow),gPendN=(db.gastos||[]).filter(g=>!g.pagado).length;
  const tCred=creditoPendienteDia(dISO(0));
  let tAb=0;(db.creditos||[]).forEach(f=>(f.abonos||[]).forEach(x=>{if(String(x.fecha||'')===dISO(0))tAb+=(+x.usd||0)}));
  const admin=isAdmin(),units=db.parts.reduce((a,p)=>a+(+p.stock||0),0);
@@ -2748,10 +2750,13 @@ function clients(){
  return [...m.values()];
 }
 function autoFill(by){
+ if(!CL.length)CL=clients();
  const v=by==='ci'?nz(client.ci).replace(/[^a-z0-9]/g,''):nz(client.name);if(!v)return;
- const c=CL.find(x=>by==='ci'?x.k===v:nz(x.name)===v);if(!c)return;
- if(by==='ci'){client.name=c.name;$('#c_nm').value=c.name}else if(!client.ci){client.ci=c.ci;$('#c_ci').value=c.ci}
- if(!client.phone&&c.phone){client.phone=c.phone;$('#c_ph').value=c.phone}
+ let c=CL.find(x=>by==='ci'?x.k===v:nz(x.name)===v);
+ if(!c&&by==='ci'){CL=clients();c=CL.find(x=>x.k===v)}
+ if(!c)return;
+ if(by==='ci'){client.name=c.name;const nm=$('#c_nm');if(nm)nm.value=c.name}else if(!client.ci){client.ci=c.ci;const ci=$('#c_ci');if(ci)ci.value=c.ci}
+ if(!client.phone&&c.phone){client.phone=c.phone;const ph=$('#c_ph');if(ph)ph.value=c.phone}
 }
 function renderCli(){$('#app').innerHTML=`<div class="page-toolbar">${search('Buscar cliente por nombre, cédula o teléfono…')}<span class="badge info">${clients().length} clientes</span></div><div id="list">${cliList()}</div>`}
 function cliList(){
@@ -2915,14 +2920,14 @@ async function copyRestock(){try{await navigator.clipboard.writeText(restockText
 function renderRep(){
  const from=repFrom(),ns=db.notes.filter(n=>!n.void&&new Date(n.date)>=from),adm=isAdmin();
  let tot=0,gan=0,units=0;const pay=new Map(),top=new Map();
- ns.forEach(n=>{tot+=n.total;
-  const k=n.pay||'Sin especificar';pay.set(k,(pay.get(k)||0)+(+n.total||0));
+ ns.forEach(n=>{tot+=noteVenta(n);
+  const k=n.pay||'Sin especificar';pay.set(k,(pay.get(k)||0)+noteVenta(n));
   (n.items||[]).forEach(i=>{units+=+i.qty||0;if(i.cost!=null)gan+=i.qty*(i.price-i.cost);const t=top.get(i.name)||{q:0,m:0};t.q+=+i.qty||0;t.m+=(+i.qty||0)*(+i.price||0);top.set(i.name,t)})});
  const payE=[...pay.entries()].sort((a,b)=>b[1]-a[1]);
  const tl=[...top.entries()].sort((a,b)=>b[1].q-a[1].q).slice(0,8),maxQ=tl.length?tl[0][1].q:1;
  const low=lowParts();
  const per={hoy:'hoy',semana:'últimos 7 días',mes:'este mes',todo:'todo el historial'}[repP]||'este período';
- const today=startOf(new Date()),days=[];for(let i=6;i>=0;i--){const d=new Date(today);d.setDate(d.getDate()-i);const e=new Date(d);e.setDate(e.getDate()+1);days.push([d,sumTot(notesIn(d,e))])}
+ const today=startOf(new Date()),days=[];for(let i=6;i>=0;i--){const d=new Date(today);d.setDate(d.getDate()-i);const e=new Date(d);e.setDate(e.getDate()+1);days.push([d,sumVenta(notesIn(d,e))])}
  const weekTot=days.reduce((a,d)=>a+d[1],0);
  const margen=tot?Math.round(gan/tot*100):0;
  const gLs=gastosIn(from,new Date(2100,0,1)),gTot=gLs.reduce((t,g)=>t+gUsd(g),0),neta=gan-gTot;
@@ -2946,7 +2951,7 @@ function renderRep(){
  const topHtml=tl.length?tl.map(([name,t],i)=>`<div class="list-row"><div class="thumb">${i+1}</div><div class="list-main"><div class="list-title">${esc(name)}</div><div class="progress"><i style="width:${Math.max(4,Math.round(t.q/maxQ*100))}%"></i></div></div><div><div class="list-amount">${t.q} uds</div><div class="list-meta" style="text-align:right">${money(t.m)}</div></div></div>`).join(''):`<div class="empty-mini">${ico('chart')}<span>Sin ventas en ${per}</span></div>`;
  const lowHtml=low.length?low.slice(0,8).map(p=>`<div class="list-row"><div class="thumb">${ico('box')}</div><div class="list-main"><div class="list-title">${esc(p.name)}</div><div class="list-meta">${esc(p.code||'Sin código')} · ${esc(p.brand||'—')}</div></div><span class="badge ${p.stock<=0?'danger':'warn'}">${p.stock<=0?'Agotado':'Queda '+p.stock}</span></div>`).join(''):`<div class="empty-mini">${ico('check')}<span>No hay repuestos con stock bajo</span></div>`;
  const mMap=new Map();
- (db.notes||[]).filter(n=>!n.void).forEach(n=>{const d=new Date(n.date);if(isNaN(d))return;const k=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');if(!mMap.has(k))mMap.set(k,{k,y:d.getFullYear(),m:d.getMonth(),tot:0,notas:0});const v=mMap.get(k);v.tot+=(+n.total||0);v.notas++;});
+ (db.notes||[]).filter(n=>!n.void).forEach(n=>{const d=new Date(n.date);if(isNaN(d))return;const k=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');if(!mMap.has(k))mMap.set(k,{k,y:d.getFullYear(),m:d.getMonth(),tot:0,notas:0});const v=mMap.get(k);v.tot+=noteVenta(n);v.notas++;});
  const mArrAsc=[...mMap.values()].sort((a,b)=>a.k.localeCompare(b.k)).slice(-12);
  mArrAsc.forEach((x,i)=>{x.prev=i?mArrAsc[i-1].tot:null});
  const mArr=mArrAsc.slice().reverse();
