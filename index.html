@@ -2735,7 +2735,7 @@ function showNote(no){
  <div class="sig"><div>Entregado por</div><div>Recibido por</div></div></div>
  ${fdo&&(fdo.abonos||[]).length?`<div class="panel noprint" style="margin-top:12px">${phead('Abonos de este crédito',money(fAbonado(fdo))+' abonado · saldo '+money(fSaldo(fdo)))}<div class="list">${fdo.abonos.slice().sort((a,b)=>String(b.fecha||'').localeCompare(String(a.fecha||''))||((b.ts||0)-(a.ts||0))).map(x=>`<div class="list-row" style="cursor:default"><div class="thumb">${ico('dollar')}</div><div class="list-main"><div class="list-title">${money(x.usd)}${x.mon==='Bs'?` <span class="mu">· Bs ${bsf(x.monto)}</span>`:''}</div><div class="list-meta">${fFec(x.fecha)} · ${esc(x.met||'Efectivo')}${x.nota?' · '+esc(x.nota):''}</div></div></div>`).join('')}</div></div>`:''}
     ${n.pay==='Cashea'?`<div class="panel noprint" style="margin-top:12px"><div class="panel-head"><div><div class="panel-title">Control interno Cashea</div><div class="panel-sub">Esto no aparece en la nota para el cliente</div></div><span class="badge ${n.casheaLiq?'ok':'warn'}">${n.casheaLiq?'Liquidado':'Pendiente'}</span></div><div class="list" style="gap:6px"><div class="list-row" style="cursor:default"><div class="list-main"><div class="list-title">Total venta</div></div><div class="list-amount">${money(n.total)}</div></div><div class="list-row" style="cursor:default"><div class="list-main"><div class="list-title">Inicial pagada por cliente</div></div><div class="list-amount">${money(+n.casheaInicial||0)}</div></div><div class="list-row" style="cursor:default"><div class="list-main"><div class="list-title">Cashea debe pagar</div></div><div class="list-amount" style="color:#16a34a;font-weight:800">${money(+n.casheaNet!=null?+n.casheaNet:Math.max(0,(+n.total||0)-(+n.casheaInicial||0)))}</div></div></div></div>`:''}
-  <div class="row noprint" style="margin-top:12px"><button class="btn" onclick="pdfNote(${n.no})">${ico('download')} Descargar PDF</button><button class="btn ok" onclick="pdfNote(${n.no},true)">${ico('users')} WhatsApp</button><button class="btn g" onclick="window.print()">${ico('print')} Imprimir</button>${n.void?'':`<button class="btn g" onclick="editBs(${n.no})">Cambiar Bs</button><button class="btn g" onclick="returnFromNote(${n.no})">${ico('refresh')} Devolver item</button>${(n.returnLog||[]).length?`<button class="btn g" onclick="restoreReturnNote(${n.no})">${ico('arrow-up')} Restaurar devolución</button>`:''}<button class="btn g" onclick="voidNote(${n.no})">${ico('alert')} Anular nota</button>`}${fdo?`<button class="btn g" onclick="showCredito('${fdo.id}')">${ico('users')} Ver crédito</button>`:''}${n.pay==='Cashea'&&!n.void?`<button class="btn g" onclick="toggleCasheaLiq(${n.no})">${ico('dollar')} ${n.casheaLiq?'Marcar pendiente':'Marcar liquidada'}</button>`:''}<button class="btn danger" onclick="delNote(${n.no})">${ico('trash')} Borrar</button><button class="btn g" onclick="closeM()">Cerrar</button></div>`;
+  <div class="row noprint" style="margin-top:12px"><button class="btn" onclick="pdfNote(${n.no})">${ico('download')} Descargar PDF</button><button class="btn ok" onclick="pdfNote(${n.no},true)">${ico('users')} WhatsApp</button><button class="btn g" onclick="window.print()">${ico('print')} Imprimir</button>${n.void?'':`<button class="btn g" onclick="editBs(${n.no})">Cambiar Bs</button><button class="btn g" onclick="returnFromNote(${n.no})">${ico('refresh')} Devolver item</button>${(n.returnLog||[]).length?`<button class="btn g" onclick="restoreReturnNote(${n.no})">${ico('arrow-up')} Restaurar devolución</button>`:''}<button class="btn g" onclick="addItemToNote(${n.no})">${ico('plus')} Agregar item</button><button class="btn g" onclick="voidNote(${n.no})">${ico('alert')} Anular nota</button>`}${fdo?`<button class="btn g" onclick="showCredito('${fdo.id}')">${ico('users')} Ver crédito</button>`:''}${n.pay==='Cashea'&&!n.void?`<button class="btn g" onclick="toggleCasheaLiq(${n.no})">${ico('dollar')} ${n.casheaLiq?'Marcar pendiente':'Marcar liquidada'}</button>`:''}<button class="btn danger" onclick="delNote(${n.no})">${ico('trash')} Borrar</button><button class="btn g" onclick="closeM()">Cerrar</button></div>`;
  $('#modal').classList.add('on');
 }
 function clients(){
@@ -2903,15 +2903,18 @@ function restoreReturnNote(no){
  const log=n.returnLog||[];
  if(!log.length){alert('Esta nota no tiene devoluciones registradas.');return}
  const r=log[log.length-1];
- const its=(r.items&&r.items.length)?r.items:[{name:r.name||'Item devuelto',qty:r.qty||1,amount:r.amount||0}];
+ const its=(r.items&&r.items.length)?r.items:[{name:r.name||'',qty:r.qty||1,amount:r.amount||0}];
  const qtyTot=its.reduce((s,x)=>s+(+x.qty||0),0)||1;
  const add=its.map(x=>{
   const q=Math.max(1,+x.qty||1);
   const amt=Math.round((+x.amount||((+r.amount||0)*q/qtyTot))*100)/100;
   const p=db.parts.find(y=>y.name===x.name)||(x.code&&db.parts.find(y=>y.code===x.code))||null;
-  return {qty:q,amt:amt,name:x.name||'Item devuelto',code:p?p.code:(x.code||''),id:p?p.id:(x.id||''),cost:p?p.cost:0,part:p};
+  return {qty:q,amt:amt,name:x.name||'',code:p?p.code:(x.code||''),id:p?p.id:(x.id||''),cost:p?p.cost:0,part:p};
  });
- const totalAdd=Math.round(add.reduce((s,x)=>s+x.amt,0)*100)/100||Math.round((+r.amount||0)*100)/100;
+ let totalAdd=Math.round(add.reduce((s,x)=>s+x.amt,0)*100)/100||Math.round((+r.amount||0)*100)/100;
+ if(!(totalAdd>0)){const v=prompt('La devolución no guardó el monto. ¿Cuánto se descontó de la nota?','');totalAdd=Math.max(0,Math.round((parseFloat(String(v||'').replace(',','.'))||0)*100)/100)}
+ if(!(totalAdd>0)){alert('No se pudo restaurar: escribe el monto que se descontó.');return}
+ add.forEach(x=>{if(!x.name){const nm=prompt('¿Qué repuesto se devolvió?','');x.name=nm||'Item devuelto'}});
  if(!confirm('Restaurar la ultima devolucion de la nota '+String(no).padStart(5,'0')+'?\nSe volvera a agregar '+add.reduce((s,x)=>s+x.qty,0)+' unidad(es) y el total volvera a subir '+money(totalAdd)+'.'))return;
  const ids=[],miss=[];
  add.forEach(x=>{
@@ -2932,6 +2935,45 @@ function restoreReturnNote(no){
  fs.forEach(f=>syncCredito(f));
  if(miss.length)alert(miss.length+' '+pl(miss.length,'repuesto ya no existe','repuestos ya no existen')+'; no se pudo descontar su stock.');
  showNote(no);render();
+ alert('Nota restaurada. Total actual: '+money(n.total));
+}
+function addItemToNote(no){
+ const n=db.notes.find(x=>x.no===no);if(!n||n.void)return;
+ const opts=db.parts.map(p=>`<option value="${p.id}" data-price="${prSell(p,n.tier||'bcv')}" data-stock="${+p.stock||0}">${esc(p.name)}${p.code?' ('+esc(p.code)+')':''} · stock ${+p.stock||0}</option>`).join('');
+ if(!opts){alert('No hay repuestos en el inventario.');return}
+ $('#box').innerHTML=`<h3 style="margin:0">Agregar item a nota N.º ${String(no).padStart(5,'0')}</h3><div class="mu">Total actual: ${money(n.total)}</div>
+ <label>Repuesto</label><select id="ai_part" onchange="aiSetPrice()">${opts}</select>
+ <label>Cantidad</label><input id="ai_qty" type="number" min="1" value="1" inputmode="numeric" oninput="aiPreview()">
+ <label>Precio unitario a agregar</label><input id="ai_price" type="number" step="0.01" inputmode="decimal" oninput="aiPreview()">
+ <div class="notice-bar" style="margin-top:12px;display:block"><div style="display:flex;justify-content:space-between"><span>Monto a agregar</span><b id="ai_prev">${money(0)}</b></div><div class="mu" id="ai_new" data-total="${+n.total||0}">Nota: ${money(n.total)} -> ${money(n.total)}</div></div>
+ <div class="row" style="margin-top:14px"><button class="btn ok" onclick="saveAddItemToNote(${no})">${ico('check')} Agregar a la nota</button><button class="btn g" onclick="showNote(${no})">Cancelar</button></div>`;
+ aiSetPrice();$('#modal').classList.add('on');
+}
+function aiSetPrice(){const el=$('#ai_part'),o=el&&el.selectedOptions[0],p=$('#ai_price');if(p&&o)p.value=o.dataset.price||'';aiPreview()}
+function aiPreview(){
+ const q=Math.max(1,parseInt(($('#ai_qty')||{}).value)||1),p=Math.max(0,parseFloat(($('#ai_price')||{}).value)||0);
+ const amt=Math.round(q*p*100)/100,prev=$('#ai_prev');if(prev)prev.textContent=money(amt);
+ const nw=$('#ai_new');if(nw&&$('#ai_new').dataset.total!==undefined)nw.textContent='Nota: '+money(+nw.dataset.total||0)+' -> '+money(Math.round(((+nw.dataset.total||0)+amt)*100)/100);
+}
+function saveAddItemToNote(no){
+ const n=db.notes.find(x=>x.no===no);if(!n||n.void)return;
+ const p=find(($('#ai_part')||{}).value);if(!p){alert('Selecciona un repuesto.');return}
+ const q=Math.max(1,parseInt(($('#ai_qty')||{}).value)||1),pu=Math.max(0,parseFloat(($('#ai_price')||{}).value)||0);
+ if(q>(+p.stock||0)){alert('Stock insuficiente. Stock actual: '+(+p.stock||0));return}
+ const amt=Math.round(q*pu*100)/100;
+ if(!confirm('Agregar '+q+' x '+p.name+' por '+money(amt)+' a la nota '+String(no).padStart(5,'0')+'?\nEl total pasara de '+money(n.total)+' a '+money(Math.round(((+n.total||0)+amt)*100)/100)+'.'))return;
+ n.items.push({id:p.id,name:p.name,code:p.code||'',qty:q,price:pu,cost:p.cost||0});
+ n.total=Math.round(((+n.total||0)+amt)*100)/100;
+ p.stock=(+p.stock||0)-q;
+ if(n.pay==='Cashea'){
+  const ini=Math.min(Math.max(0,+n.casheaInicial||0),n.total);
+  n.casheaInicial=ini;n.casheaFinanciado=Math.max(0,Math.round((n.total-ini)*100)/100);n.casheaNet=n.casheaFinanciado;
+ }
+ if(n.bs>0&&RATE&&!n.cashReturn){const bsBase=n.pay==='Cashea'?(n.casheaInicial||0):n.total;n.bs=Math.round(bsBase*(n.rate||RATE)*100)/100}
+ const fs=(db.creditos||[]).filter(f=>f.no===no);
+ fs.forEach(f=>{f.total=n.total;f.nota=(f.nota||'')+' Item agregado '+money(amt)+' '+new Date().toLocaleDateString('es')});
+ patchParts([[p.id,{stock:p.stock}]]);commit([],[n]);fs.forEach(f=>syncCredito(f));
+ showNote(no);render();alert('Item agregado. Total actual: '+money(n.total));
 }
 function voidNote(no){
  const n=db.notes.find(x=>x.no===no);if(!n||n.void)return;
