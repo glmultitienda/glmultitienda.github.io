@@ -1404,7 +1404,7 @@ function maybeAutoRecalc(reason){
 function storeSet(){try{localStorage.setItem('glm_set',JSON.stringify(SET))}catch(e){}if(R)R.doc('config/prices').set(JSON.parse(JSON.stringify(SET))).catch(se)}
 function openSet(){
  $('#box').innerHTML=`<h3 style="margin:0 0 4px;display:flex;align-items:center;gap:8px">${ico('sliders')} Precios y tasas</h3>
- <div class="mu">Diferencial automático: <b>${pf(autoDif())}</b> (tasa paralela ÷ tasa BCV${RATE?' '+bsf(RATE):''}). El precio BCV de venta ya incluye este diferencial.</div>
+ <div class="mu">Diferencial automatico: <b>${pf(autoDif())}</b> = ((Paralelo / BCV) - 1) * 100${RATE&&SET.par?' | BCV '+bsf(RATE)+' -> Paralelo '+bsf(SET.par):''}. El precio BCV de venta ya incluye este diferencial.</div>
  <label>Tasa paralela (Bs por $)</label><input id="s_par" type="number" step="0.01" inputmode="decimal" value="${SET.par||''}">
  <label>Diferencial % manual (vacío = automático)</label><input id="s_dif" type="number" step="0.01" inputmode="decimal" value="${SET.difMan}">
  <label>Descuento del precio CASH respecto al BCV (%)</label><input id="s_disc" type="number" step="0.01" inputmode="decimal" value="${SET.disc}">
@@ -2825,6 +2825,44 @@ function waNum(v){
  if(!d)return '';
  if(d.startsWith('0'))d=d.slice(1);
  return d.length===10?'58'+d:d;
+}
+function findItemPart(i){return (i.id&&find(i.id))||(i.code&&db.parts.find(x=>x.code===i.code))||db.parts.find(x=>x.name===i.name)}
+function returnFromNote(no){
+ const n=db.notes.find(x=>x.no===no);if(!n||n.void)return;
+ $('#box').innerHTML=`<h3 style="margin:0">Devolver item a inventario</h3><div class="mu">Nota N.º ${String(no).padStart(5,'0')} · ${esc(n.client)} · Total ${money(n.total)}</div>
+ <div class="mu" style="margin-top:6px">Marca cuántas unidades te devolvieron. El total de la nota se recalcula y el stock vuelve al inventario.</div>
+ <div class="list" style="margin-top:12px">${n.items.map((i,idx)=>{const p=findItemPart(i);return `<div class="list-row"><div class="thumb">${ico('box')}</div><div class="list-main"><div class="list-title">${esc(i.name)}</div><div class="list-meta">${esc(i.code||'')} · ${money(i.price)} c/u · ${p?'Stock actual '+p.stock:'No está en inventario'}</div></div><div style="display:flex;align-items:center;gap:6px"><input type="number" id="r_q_${idx}" min="0" max="${i.qty}" value="0" style="width:74px;text-align:right" inputmode="numeric"> <span class="mu">/ ${i.qty}</span></div></div>`}).join('')}</div>
+ <div class="row" style="margin-top:14px"><button class="btn ok" onclick="confirmReturnNote(${no})">${ico('check')} Devolver y corregir nota</button><button class="btn g" onclick="showNote(${no})">Cancelar</button></div>`;
+ $('#modal').classList.add('on');
+}
+function confirmReturnNote(no){
+ const n=db.notes.find(x=>x.no===no);if(!n||n.void)return;
+ const rets=[];
+ n.items.forEach((i,idx)=>{const q=Math.max(0,Math.min(+i.qty||0,parseInt(document.getElementById('r_q_'+idx)?.value)||0));if(q>0)rets.push({idx,q})});
+ if(!rets.length){alert('Escribe la cantidad de por lo menos un item a devolver.');return}
+ const totalAntes=+n.total||0,devAmt=rets.reduce((s,r)=>s+(+n.items[r.idx].price||0)*r.qty,0),totalNuevo=Math.max(0,Math.round((totalAntes-devAmt)*100)/100);
+ const msg='Devolver '+rets.reduce((s,r)=>s+r.qty,0)+' unidad(es) por '+money(devAmt)+'.\nLa nota pasará de '+money(totalAntes)+' a '+money(totalNuevo)+' y ese stock volverá al inventario.'+(n.pay==='Crédito'?'\n\nEl crédito asociado también se ajustará.':'')+(n.pay==='Cashea'&&(+n.casheaInicial||0)>0?'\n\nNota Cashea: se recalculará el préstamo de Cashea; la inicial pagada se mantiene.':'');
+ if(!confirm(msg))return;
+ const ids=[],miss=[];
+ rets.slice().sort((a,b)=>b.idx-a.idx).forEach(({idx,q})=>{const it=n.items[idx],p=findItemPart(it);
+  if(p){p.stock=(+p.stock||0)+q;if(!ids.includes(p.id))ids.push(p.id)}else miss.push(it.name);
+  it.qty=(+it.qty||0)-q;
+ });
+ n.items=n.items.filter(i=>+i.qty>0);
+ n.total=totalNuevo;
+ if(n.pay==='Cashea'&&(+n.casheaInicial||0)>0){
+  const ini=Math.min(Math.max(0,+n.casheaInicial||0),totalNuevo);
+  n.casheaInicial=ini;n.casheaFinanciado=Math.max(0,Math.round((totalNuevo-ini)*100)/100);n.casheaNet=n.casheaFinanciado;
+ }
+ if(n.bs>0&&RATE&&!n.cashReturn){n.bs=Math.round(totalNuevo*(n.rate||RATE)*100)/100}
+ n.returnLog=(n.returnLog||[]).concat([{date:new Date().toISOString(),amount:Math.round(devAmt*100)/100,items:rets.map(({idx,q})=>({name:n.items[idx]?.name||'',qty:q}))}]);
+ const fs=(db.creditos||[]).filter(f=>f.no===no);
+ fs.forEach(f=>{f.total=totalNuevo;f.nota=(f.nota||'')+' Devolución '+money(devAmt)+' '+new Date().toLocaleDateString('es')});
+ patchParts(ids.map(id=>[id,{stock:find(id).stock}]));
+ commit([],[n]);
+ fs.forEach(f=>syncCredito(f));
+ if(miss.length)alert(miss.length+' '+pl(miss.length,'repuesto ya no existe','repuestos ya no existen')+'; no se pudo devolver su stock.');
+ showNote(no);render();
 }
 function voidNote(no){
  const n=db.notes.find(x=>x.no===no);if(!n||n.void)return;
