@@ -2833,26 +2833,53 @@ function noteUnitPrices(n){
  const legacy=sum>0&&Math.abs(sum-total)>0.01;
  return (n.items||[]).map(it=>{const q=+it.qty||0,raw=+it.price||0;return q?Math.round((legacy?raw/q:raw)*100)/100:0});
 }
+function updReturnAmt(idx){
+ const qEl=document.getElementById('r_q_'+idx),aEl=document.getElementById('r_a_'+idx);
+ if(!qEl||!aEl)return;
+ const q=Math.max(0,Math.min(+qEl.max||0,parseInt(qEl.value)||0));
+ qEl.value=q;
+ aEl.value=(Math.round(q*(+aEl.dataset.unit||0)*100)/100).toFixed(2);
+ sumReturnAmts();
+}
+function sumReturnAmts(){
+ let s=0;
+ document.querySelectorAll('[id^="r_a_"]').forEach(el=>s+=Math.max(0,parseFloat(el.value)||0));
+ s=Math.round(s*100)/100;
+ const out=document.getElementById('r_total');if(out)out.textContent=money(s);
+ const hint=document.getElementById('r_hint');
+ if(hint){const tot=+(hint.dataset.total||0),nw=Math.max(0,Math.round((tot-s)*100)/100);hint.textContent='Nota: '+money(tot)+' -> '+money(nw)+(nw===0?'  (queda en 0)':'');}
+}
 function returnFromNote(no){
  const n=db.notes.find(x=>x.no===no);if(!n||n.void)return;
  const units=noteUnitPrices(n);
  $('#box').innerHTML=`<h3 style="margin:0">Devolver item a inventario</h3><div class="mu">Nota N.º ${String(no).padStart(5,'0')} · ${esc(n.client)} · Total ${money(n.total)}</div>
- <div class="mu" style="margin-top:6px">Marca cuántas unidades te devolvieron. El total de la nota se recalcula y el stock vuelve al inventario.</div>
- <div class="list" style="margin-top:12px">${n.items.map((i,idx)=>{const p=findItemPart(i);return `<div class="list-row"><div class="thumb">${ico('box')}</div><div class="list-main"><div class="list-title">${esc(i.name)}</div><div class="list-meta">${esc(i.code||'')} · ${money(units[idx])} c/u · ${p?'Stock actual '+p.stock:'No está en inventario'}</div></div><div style="display:flex;align-items:center;gap:6px"><input type="number" id="r_q_${idx}" min="0" max="${i.qty}" value="0" style="width:74px;text-align:right" inputmode="numeric"> <span class="mu">/ ${i.qty}</span></div></div>`}).join('')}</div>
+ <div class="mu" style="margin-top:6px">Escribe la cantidad devuelta. El monto se calcula solo, pero puedes cambiarlo si el precio guardado no es el correcto.</div>
+ <div class="list" style="margin-top:12px">${n.items.map((i,idx)=>{const p=findItemPart(i);return `<div class="list-row"><div class="thumb">${ico('box')}</div><div class="list-main"><div class="list-title">${esc(i.name)}</div><div class="list-meta">${esc(i.code||'')} · ${money(units[idx])} c/u · ${p?'Stock actual '+p.stock:'No está en inventario'}</div></div><div style="display:flex;gap:6px;align-items:center"><input type="number" id="r_q_${idx}" min="0" max="${i.qty}" value="0" style="width:70px;text-align:right" inputmode="numeric" oninput="updReturnAmt(${idx})"> <span class="mu">/ ${i.qty}</span><input type="number" id="r_a_${idx}" data-unit="${units[idx]}" step="0.01" inputmode="decimal" value="0.00" style="width:92px;text-align:right" oninput="sumReturnAmts()" title="Monto a descontar de la nota"></div></div>`}).join('')}</div>
+ <div class="notice-bar" style="margin-top:12px;display:block"><div style="display:flex;justify-content:space-between"><span>Total a descontar</span><b id="r_total">${money(0)}</b></div><div class="mu" id="r_hint" data-total="${+n.total||0}">Nota: ${money(n.total)} -> ${money(n.total)}</div></div>
  <div class="row" style="margin-top:14px"><button class="btn ok" onclick="confirmReturnNote(${no})">${ico('check')} Devolver y corregir nota</button><button class="btn g" onclick="showNote(${no})">Cancelar</button></div>`;
  $('#modal').classList.add('on');
 }
 function confirmReturnNote(no){
  const n=db.notes.find(x=>x.no===no);if(!n||n.void)return;
  const rets=[];
- n.items.forEach((i,idx)=>{const q=Math.max(0,Math.min(+i.qty||0,parseInt(document.getElementById('r_q_'+idx)?.value)||0));if(q>0)rets.push({idx,q})});
+ n.items.forEach((i,idx)=>{
+  const qEl=document.getElementById('r_q_'+idx),aEl=document.getElementById('r_a_'+idx);
+  const q=Math.max(0,Math.min(+i.qty||0,parseInt((qEl||{}).value)||0));
+  const amt=Math.max(0,Math.round((parseFloat((aEl||{}).value)||0)*100)/100);
+  if(q>0)rets.push({idx,q,amt});
+ });
  if(!rets.length){alert('Escribe la cantidad de por lo menos un item a devolver.');return}
- const totalAntes=+n.total||0,units=noteUnitPrices(n),devAmt=Math.round(rets.reduce((s,r)=>s+(units[r.idx]||0)*r.qty,0)*100)/100,totalNuevo=Math.max(0,Math.round((totalAntes-devAmt)*100)/100);
- const msg='Devolver '+rets.reduce((s,r)=>s+r.qty,0)+' unidad(es) por '+money(devAmt)+'.\nLa nota pasará de '+money(totalAntes)+' a '+money(totalNuevo)+' y ese stock volverá al inventario.'+(n.pay==='Crédito'?'\n\nEl crédito asociado también se ajustará.':'')+(n.pay==='Cashea'&&(+n.casheaInicial||0)>0?'\n\nNota Cashea: se recalculará el préstamo de Cashea; la inicial pagada se mantiene.':'');
+ const totalAntes=+n.total||0;
+ let devAmt=Math.round(rets.reduce((s,r)=>s+r.amt,0)*100)/100;
+ if(devAmt>totalAntes){devAmt=totalAntes;rets.forEach(r=>r.amt=0);rets[0].amt=devAmt}
+ const totalNuevo=Math.max(0,Math.round((totalAntes-devAmt)*100)/100);
+ const msg='Devolver '+rets.reduce((s,r)=>s+r.q,0)+' unidad(es).\nDescontar '+money(devAmt)+'.\nLa nota pasara de '+money(totalAntes)+' a '+money(totalNuevo)+' y ese stock volvera al inventario.'+(totalNuevo===0?'\n\nAVISO: La nota quedara en 0. Si no es lo que deseas, cancela y baja el monto a descontar.':'')+(n.pay==='Crédito'?'\n\nEl crédito asociado también se ajustará.':'')+(n.pay==='Cashea'&&(+n.casheaInicial||0)>0?'\n\nNota Cashea: se recalculará el préstamo de Cashea; la inicial pagada se mantiene.':'');
  if(!confirm(msg))return;
- const ids=[],miss=[],retNames=[]; n.items.forEach((it,idx)=>it.price=units[idx]); rets.forEach(({idx})=>retNames[idx]=n.items[idx]?.name||'');
- rets.slice().sort((a,b)=>b.idx-a.idx).forEach(({idx,q})=>{const it=n.items[idx],p=findItemPart(it);
+ const ids=[],miss=[],retNames=[];
+ rets.forEach(({idx})=>retNames[idx]=n.items[idx]?.name||'');
+ rets.slice().sort((a,b)=>b.idx-a.idx).forEach(({idx,q,amt})=>{const it=n.items[idx],p=findItemPart(it);
   if(p){p.stock=(+p.stock||0)+q;if(!ids.includes(p.id))ids.push(p.id)}else miss.push(it.name);
+  if(q>0)it.price=Math.round((amt/q)*100)/100;
   it.qty=(+it.qty||0)-q;
  });
  n.items=n.items.filter(i=>+i.qty>0);
@@ -2862,7 +2889,7 @@ function confirmReturnNote(no){
   n.casheaInicial=ini;n.casheaFinanciado=Math.max(0,Math.round((totalNuevo-ini)*100)/100);n.casheaNet=n.casheaFinanciado;
  }
  if(n.bs>0&&RATE&&!n.cashReturn){const bsBase=n.pay==='Cashea'?(n.casheaInicial||0):totalNuevo;n.bs=Math.round(bsBase*(n.rate||RATE)*100)/100}
- n.returnLog=(n.returnLog||[]).concat([{date:new Date().toISOString(),amount:Math.round(devAmt*100)/100,items:rets.map(({idx,q})=>({name:retNames[idx]||'',qty:q}))}]);
+ n.returnLog=(n.returnLog||[]).concat([{date:new Date().toISOString(),amount:devAmt,items:rets.map(({idx,q,amt})=>({name:retNames[idx]||'',qty:q,amount:amt}))}]);
  const fs=(db.creditos||[]).filter(f=>f.no===no);
  fs.forEach(f=>{f.total=totalNuevo;f.nota=(f.nota||'')+' Devolución '+money(devAmt)+' '+new Date().toLocaleDateString('es')});
  patchParts(ids.map(id=>[id,{stock:find(id).stock}]));
