@@ -258,7 +258,7 @@ input[type=checkbox]{width:auto;min-height:0}
 .pbody{padding:11px 12px 12px;display:flex;flex-direction:column;gap:6px;flex:1}
 .pname{font-size:13px;font-weight:800;line-height:1.28;letter-spacing:-.1px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .pmeta{font-size:10px;color:var(--mu);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.price-row{display:grid;grid-template-columns:1fr 1fr;gap:6px;background:var(--card2);border-radius:10px;padding:7px 8px}
+.price-row{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;background:var(--card2);border-radius:10px;padding:7px 8px}
 .price-row span{display:block;font-size:9px;text-transform:uppercase;letter-spacing:.07em;color:var(--mu);font-weight:800}
 .price-row b{display:block;margin-top:1px;font-size:13px;font-variant-numeric:tabular-nums;letter-spacing:-.2px}
 .price-row .bcv b{color:var(--ok)}
@@ -1302,7 +1302,7 @@ async function refreshRate(){const ok=await fetchRate(true);toast(ok?'Tasa BCV a
 function search(ph='Buscar por nombre, código o marca…'){return `<div class="search-field">${ico('search')}<input id="q" type="search" autocomplete="off" placeholder="${ph}" value="${esc(q)}" oninput="q=this.value;refreshList()"></div>`}
 function bsf(n){return (+n||0).toLocaleString('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2})}
 function pctBtns(i){if(!isAdmin())return '';return i==='f_pbcv'?`<div class="acts"><button type="button" class="btn s g" onclick="applyPct(50)">+50%</button><button type="button" class="btn s g" onclick="applyPct(100)">+100%</button></div>`:`<div class="acts"><button type="button" class="btn s g" onclick="cashFromBcv(true)">−${SET.disc}% del BCV</button></div>`}
-function pctTxt(c){c=+c;if(!isAdmin()||!(c>0))return '';const d=1+difPct()/100;return 'Costo '+money(c)+' → BCV con +100% = <b>'+money(c*2*d)+'</b> · con +50% = <b>'+money(c*1.5*d)+'</b> (incluye diferencial '+pf(difPct())+') · MercadoLibre sobre el CASH con +100% = <b>'+money(mlPrice(cashOf(c*2*d)))+'</b> · con +50% = <b>'+money(mlPrice(cashOf(c*1.5*d)))+'</b>'}
+function pctTxt(c){c=+c;if(!isAdmin()||!(c>0))return '';const d=1+difPct()/100;return 'Costo '+money(c)+' → BCV con +100% = <b>'+money(c*2*d)+'</b> · con +50% = <b>'+money(c*1.5*d)+'</b> (incluye diferencial '+pf(difPct())+') · MercadoLibre sin diferencial con +100% = <b>'+money(mlCalcForBase(c*2))+'</b> · con +50% = <b>'+money(mlCalcForBase(c*1.5))+'</b>'}
 function bsTxt(v){return +v>0?(RATE?'≈ Bs '+bsf(v*RATE)+' al BCV (Bs '+bsf(RATE)+' por $)':'Tasa BCV no disponible'):''}
 function cashFromBcv(force){const b=document.getElementById('f_pbcv'),c=document.getElementById('f_pcash');if(!b||!c)return;const v=+b.value||0;if(v>0){if(force){c.dataset.man='';c.dataset.cm=''}if(c.dataset.man!=='1')c.value=cashOf(v)}ganPrev()}
 function bcvIn(){const b=document.getElementById('f_pbcv');b.dataset.man='1';cashFromBcv(false)}
@@ -1311,11 +1311,11 @@ function costChg(){
  if(c>0&&b&&b.dataset.man!=='1')b.value=Math.round(c*(1+(+(b.dataset.pct||100))/100)*(1+difPct()/100)*100)/100;
  cashFromBcv(false);
  const p=document.getElementById('f_pcash'),m=document.getElementById('f_pml');
- if(c>0&&p&&m&&m.dataset.man!=='1')m.value=Math.round(mlPrice(+p.value||0)*100)/100;
+ if(c>0&&p&&m&&m.dataset.man!=='1')m.value=Math.round(mlCalcForBase(c*(1+(+(b.dataset.pct||100))/100))*100)/100;
   const pc=document.getElementById('f_pcashea');if(c>0&&pc&&pc.dataset.casheaman!=='1'){pc.dataset.man='';pc.dataset.casheaman=''}
  const t=document.getElementById('f_pct');if(t)t.innerHTML=pctTxt(c);ganPrev();
 }
-function applyPct(pc){const c=+document.getElementById('f_cost').value||0;if(!(c>0)){alert('Primero escribe el costo');return}const b=document.getElementById('f_pbcv');b.dataset.pct=pc;b.dataset.man='';b.value=Math.round(c*(1+pc/100)*(1+difPct()/100)*100)/100;cashFromBcv(false);const p=document.getElementById('f_pcash'),m=document.getElementById('f_pml');if(m){m.dataset.man='';m.dataset.mm='';m.value=Math.round(mlPrice(+((p&&p.value)||0))*100)/100}const pc2=document.getElementById('f_pcashea');if(pc2){pc2.dataset.man='';pc2.dataset.casheaman=''}ganPrev()}
+function applyPct(pc){const c=+document.getElementById('f_cost').value||0;if(!(c>0)){alert('Primero escribe el costo');return}const b=document.getElementById('f_pbcv');b.dataset.pct=pc;b.dataset.man='';b.value=Math.round(c*(1+pc/100)*(1+difPct()/100)*100)/100;cashFromBcv(false);const p=document.getElementById('f_pcash'),m=document.getElementById('f_pml');if(m){m.dataset.man='';m.dataset.mm='';m.value=Math.round(mlCalcForBase(c*(1+pc/100))*100)/100}const pc2=document.getElementById('f_pcashea');if(pc2){pc2.dataset.man='';pc2.dataset.casheaman=''}ganPrev()}
 function loadRate(){try{const t=JSON.parse(localStorage.getItem('glm_rate')||'null');if(t&&t.rate>0){RATE=t.rate;RATE_INFO=t.info||null;RATE_MAN=!!t.man&&!!t.info&&t.info.manDate===new Date().toISOString().slice(0,10)}}catch(e){}rateUI()}
 function saveRate(){try{localStorage.setItem('glm_rate',JSON.stringify({rate:RATE,man:RATE_MAN,info:RATE_INFO}))}catch(e){}}
 function rateInfoTxt(){return RATE_MAN?'Tasa manual de hoy. Toca "Actualizar" para volver a la automática.':RATE_INFO&&RATE_INFO.src?'Automática · '+RATE_INFO.src+' · Fecha valor '+fFec(RATE_INFO.fecha):'No se pudo traer la tasa automática. Escríbela a mano.'}
@@ -1383,7 +1383,10 @@ function autoDif(){return RATE&&+SET.par>RATE?(SET.par/RATE-1)*100:0}
 function difPct(){return SET.difMan!==''&&SET.difMan!=null&&!isNaN(+SET.difMan)?+SET.difMan:autoDif()}
 function cashOf(bcv){return Math.round((+bcv||0)*(1-(+SET.disc||0)/100)*100)/100}
 function mlF(mode){const a=(+SET.ml||0)/100,b=(+SET.oth||0)/100;return mode==='net'?1/((1-a)*(1-b)):(1+a)*(1+b)}
-function mlPrice(cash){return cash*mlF(SET.mode)}
+function mlPrice(base){return base*mlF(SET.mode)}
+function mlBase(p){return (+p&&+p.base>0)?+p.base:(+((p||{}).pbcv)||0)/(1+difPct()/100)}
+function baseFromForm(){const c=+($('#f_cost')||{}).value||0,b=+($('#f_pbcv')||{}).value||0,d=difPct()/100;return c>0?b/(1+d):b}
+function mlCalcForBase(base){return SET.mlCashea?casheaPrice(base):mlPrice(base)}
 function mlFmt(n){return n.toLocaleString('de-DE',{minimumFractionDigits:4,maximumFractionDigits:4})}
 function mlTxt(v){v=+v;return v>0?(RATE?'≈ Bs '+bsf(v*RATE)+' al BCV · ':'')+'CASH '+mlFmt(mlF(SET.mode))+' (× '+pf(SET.ml)+' y luego × '+pf(SET.oth)+')':''}
 function casheaTotal(){return (+SET.casheaServ||0)+(+SET.casheaAdel||0)}
@@ -1392,6 +1395,7 @@ function casheaNet(g){return Math.round((+g||0)*casheaFactor()*100)/100}
 function casheaFeeAmt(g){return Math.round(((+g||0)-casheaNet(g))*100)/100}
 function casheaGrossFromNet(net){const f=casheaFactor();return f>0?Math.round(((+net||0)/f)*100)/100:(+net||0)}
 function casheaPrice(bcv){return Math.round((+bcv||0)*(1+(+SET.casheaAdel||0)/100)*(1+(+SET.casheaServ||0)/100)*100)/100}
+function onlineCashPrice(p){const c=pr(p,'cash');return Math.round(c*(1+(+SET.casheaAdel||0)/100)*(1+(+SET.casheaServ||0)/100)*1.16*100)/100}
 function casheaTxt(v){v=+v;const net=casheaNet(v);const fee=casheaFeeAmt(v);return v>0?(RATE?'≈ Bs '+bsf(v*RATE)+' al BCV · ':'')+'Recibes neto '+money(net)+' tras '+money(fee)+' ('+pf(+SET.casheaServ||0)+' serv. + '+pf(+SET.casheaAdel||0)+' adelanto, secuencial)':''}
 function parUI(){const b=document.getElementById('parBtn');if(!b)return;const s=b.querySelector('span');if(s)s.textContent='Paralelo +'+pf(difPct());b.title='Tasa paralela: '+(SET.par>0?'Bs '+bsf(SET.par):'sin definir')+' · diferencial '+pf(difPct())}
 function loadSet(){try{const t=JSON.parse(localStorage.getItem('glm_set')||'null');if(t)SET={...SET,...t}}catch(e){}parUI()}
@@ -1409,13 +1413,13 @@ function openSet(){
  <label>Diferencial % manual (vacío = automático)</label><input id="s_dif" type="number" step="0.01" inputmode="decimal" value="${SET.difMan}">
  <label>Descuento del precio CASH respecto al BCV (%)</label><input id="s_disc" type="number" step="0.01" inputmode="decimal" value="${SET.disc}">
  <div style="display:flex;gap:8px"><div style="flex:1"><label>MercadoLibre comisión %</label><input id="s_ml" type="number" step="0.01" inputmode="decimal" value="${SET.ml}"></div><div style="flex:1"><label>Mercasist %</label><input id="s_oth" type="number" step="0.01" inputmode="decimal" value="${SET.oth}"></div></div>
- <div class="mu">El precio de MercadoLibre sale del <b>precio CASH</b>: primero se suma el ${pf(SET.ml)} de MercadoLibre y <b>sobre ese resultado</b> se suma el ${pf(SET.oth)} de Mercasist. No es lo mismo que sumar ${pf((+SET.ml||0)+(+SET.oth||0))} de una sola vez. No incluye el diferencial paralelo.</div>
- <label>Cómo aplicar las comisiones de MercadoLibre</label><select id="s_mode"><option value="sum" ${SET.mode==='sum'?'selected':''}>Sumar en cascada: CASH × ${mlFmt(mlF('sum'))}</option><option value="net" ${SET.mode==='net'?'selected':''}>Compensar y recibir el CASH completo: CASH ÷ ${mlFmt(1/mlF('net'))}</option></select>
- <label class="mu" style="display:flex;align-items:center;gap:8px;cursor:pointer;margin-top:8px"><input type="checkbox" id="s_mlcashea" ${SET.mlCashea?'checked':''} style="width:auto;height:auto;min-height:0"> Precio MercadoLibre = Precio Cashea (BCV + 4% + 6% secuencial)</label>
+ <div class="mu">El precio de MercadoLibre sale de la <b>base (costo + ganancia) SIN diferencial</b>: primero se suma el ${pf(SET.ml)} de MercadoLibre y <b>sobre ese resultado</b> se suma el ${pf(SET.oth)} de Mercasist. No es lo mismo que sumar ${pf((+SET.ml||0)+(+SET.oth||0))} de una sola vez. Mercasist agrega el diferencial BCV/paralelo por su lado; por eso NO se aplica aquí.</div>
+ <label>Cómo aplicar las comisiones de MercadoLibre</label><select id="s_mode"><option value="sum" ${SET.mode==='sum'?'selected':''}>Sumar en cascada: BASE SIN DIFERENCIAL × ${mlFmt(mlF('sum'))}</option><option value="net" ${SET.mode==='net'?'selected':''}>Compensar: BASE SIN DIFERENCIAL × ${mlFmt(1/mlF('net'))}</option></select>
+ <label class="mu" style="display:flex;align-items:center;gap:8px;cursor:pointer;margin-top:8px"><input type="checkbox" id="s_mlcashea" ${SET.mlCashea?'checked':''} style="width:auto;height:auto;min-height:0"> MercadoLibre usa comisiones Cashea (4% + 6%) sobre la base SIN diferencial</label>
 <hr style="border:0;border-top:1px solid var(--bd);margin:14px 0">
 <h4 style="margin:0 0 6px;display:flex;align-items:center;gap:8px">${ico('dollar')} Cashea</h4>
 <div style="display:flex;gap:8px"><div style="flex:1"><label>Servicio tecnológico %</label><input id="s_cashea_serv" type="number" step="0.01" inputmode="decimal" value="${+SET.casheaServ||0}"></div><div style="flex:1"><label>Tarifa pago adelantado %</label><input id="s_cashea_adel" type="number" step="0.01" inputmode="decimal" value="${+SET.casheaAdel||0}"></div></div>
- <div class="mu">Precio Cashea = <b>BCV × (1+4%) × (1+6%)</b> (primero el 4% de adelanto y luego el 6% de servicio). Si marcas <b>ML = Cashea</b>, el precio de MercadoLibre será exactamente el mismo.</div>
+ <div class="mu">Precio Cashea = <b>BCV × (1+4%) × (1+6%)</b> (primero el 4% de adelanto y luego el 6% de servicio). Si marcas <b>ML = Cashea</b>, MercadoLibre usa 4% + 6% sobre la base sin diferencial.</div>
 <label class="mu" style="display:flex;align-items:center;gap:8px;cursor:pointer;margin-top:8px"><input type="checkbox" id="s_auto" ${SET.autoRecalc?'checked':''} style="width:auto;height:auto;min-height:0"> Recalcular precios automáticamente al cambiar tasas o comisiones</label>
  <div class="row" style="margin-top:16px"><button class="btn" onclick="saveSet()">${ico('check')} Guardar</button><button class="btn g" onclick="closeM()">Cancelar</button></div>
  <div class="row"><button class="btn g s" onclick="recalcAsk()">${ico('refresh')} Recalcular los precios de todos los repuestos</button></div>`;
@@ -1444,15 +1448,65 @@ function recalcAll(silent,reason){
   p.base=base;p.pbcv=nb;p.price=nb;
   if(!p.cman){p.pcash=cashOf(nb);patch.pcash=p.pcash}
   if(!p.casheaMan){p.pcashea=Math.round(casheaPrice(p.pbcv)*100)/100;patch.pcashea=p.pcashea}
-  if(SET.mlCashea){p.pml=pr(p,'cashea');patch.pml=p.pml} else if(!p.mman){p.pml=Math.round(mlPrice(p.pcash)*100)/100;patch.pml=p.pml}
+  if(!p.mman){p.pml=Math.round(mlCalcForBase(base)*100)/100;patch.pml=p.pml}
   ps.push([p.id,patch])});
  patchParts(ps);render();
  if(!silent)alert('Precios actualizados: '+ps.length+' '+pl(ps.length,'repuesto','repuestos')+'.');
  else if(reason)toast('Precios recalculados automáticamente ('+reason+')');
 }
-function pr(p,t){if(t==='ml'){if(SET.mlCashea)return pr(p,'cashea');return p.pml??mlPrice(pr(p,'cash'))}if(t==='cashea'){const base=p.pcashea??casheaPrice(pr(p,'bcv'));return p.iva===false?base:Math.round(base*1.16*100)/100}return t==='cash'?(p.pcash??p.price):(p.pbcv??p.price)}
+function pr(p,t){if(t==='ml'){return p.pml??mlCalcForBase(mlBase(p))}if(t==='cashea'){const base=p.pcashea??casheaPrice(pr(p,'bcv'));return p.iva===false?base:Math.round(base*1.16*100)/100}return t==='cash'?(p.pcash??p.price):(p.pbcv??p.price)}
 function ganTxt(c,a,b,k){if(!isAdmin()||!(+c>0))return '';const g=v=>money(v-c)+' ('+Math.round((v-c)/c*100)+'%)';let s='Ganancia BCV: '+g(+b||0)+' · CASH: '+g(+a||0);if(k!=null&&k!=='')s+=' · Cashea neta: '+g(casheaNet(+k||0));return s}
-function ganPrev(){const bs=document.getElementById('f_bs'),pb=document.getElementById('f_pbcv'),ml=document.getElementById('f_ml'),pm=document.getElementById('f_pml'),ch=document.getElementById('f_cashea'),pc=document.getElementById('f_pcashea'),ivaCb=document.getElementById('f_iva');if(bs&&pb)bs.textContent=bsTxt(pb.value);if(pc&&pb&&pc.dataset.casheaman!=='1'){const base=casheaPrice(+pb.value||0);const ivaOn=ivaCb?ivaCb.checked:false;pc.value=Math.round((ivaOn?base*1.16:base)*100)/100}if(SET.mlCashea&&pm&&pc){pm.value=pc.value;pm.dataset.man='';pm.dataset.mm=''}if(ml&&pm)ml.textContent=mlTxt(pm.value);if(ch&&pc)ch.textContent=casheaTxt(pc.value);const e=document.getElementById('f_gan'),c=document.getElementById('f_cost');if(e&&c)e.textContent=ganTxt(c.value,document.getElementById('f_pcash').value,document.getElementById('f_pbcv').value,pc?pc.value:null)}
+function descRow(label,val,meta,neg){
+ return `<div class="list-row" style="cursor:default;padding:6px 0"><div class="list-main"><div class="list-title">${label}</div>${meta?`<div class="list-meta">${meta}</div>`:''}</div><div class="list-amount" style="${neg?'color:#b91c1c':''}">${neg?'- ':''}${money(Math.abs(+val||0))}</div></div>`;
+}
+function desgloseHTML(){
+ const c=+($('#f_cost')||{}).value||0;
+ const b=+($('#f_pbcv')||{}).value||0;
+ const a=+($('#f_pcash')||{}).value||b;
+ const pc=+($('#f_pcashea')||{}).value||0;
+ const dif=difPct()/100,base=c>0?b/(1+dif):b,pct=c>0?(base/c-1)*100:0;
+ const difAmt=base*dif,cashDisc=Math.abs(b-a);
+ const ml=+SET.ml||0,oth=+SET.oth||0,adel=+SET.casheaAdel||0,serv=+SET.casheaServ||0;
+ const bs=v=>RATE?' ≈ Bs '+bsf(v*RATE):'';
+ let mlHtml='';
+ if(SET.mode==='net'){
+  const calc=base/((1-ml/100)*(1-oth/100));
+  mlHtml=descRow('Comisiones MercadoLibre + Mercasist',calc-base,'BASE SIN DIFERENCIAL × ((1-'+pf(ml)+') × (1-'+pf(oth)+'))',base>calc)+descRow('Precio MercadoLibre',calc,bs(calc)+(SET.mlCashea?' × ML = Cashea':''));
+ }else{
+  const ml1=base*ml/100,sub=base+ml1,ml2=sub*oth/100,calc=sub+ml2;
+  mlHtml=descRow('Comisión MercadoLibre '+pf(ml),ml1,'sobre BASE SIN DIFERENCIAL '+money(base))+descRow('Subtotal con ML',sub,'')+descRow('Mercasist '+pf(oth),ml2,'sobre '+money(sub))+descRow('Precio MercadoLibre',calc,bs(calc)+(SET.mlCashea?' × ML = Cashea':''));
+ }
+ const ad= b*adel/100,subC=b+ad,sv=subC*serv/100,calcC=subC+sv;
+ const ivaOn=$('#f_iva')?$('#f_iva').checked:true;
+ const iva=calcC*0.16,finalC=ivaOn?calcC+iva:calcC;
+ return `<section class="panel" style="margin-top:12px"><div class="panel-head"><div><div class="panel-title">Desglose de precios</div><div class="panel-sub">BCV/CASH/Cashea con diferencial · MercadoLibre SIN diferencial (Mercasist lo agrega)</div></div></div><div class="list" style="gap:2px">
+ ${descRow('Costo',c,'lo que te costó')}
+ ${descRow('Ganancia '+pf(pct),base-c,'se aplica al costo',base<c)}
+ ${descRow('Base con ganancia',base,money(c)+' × (1 + '+pf(pct)+')')}
+ ${descRow('Diferencial BCV → paralelo '+pf(difPct()),difAmt,money(base)+' × '+pf(difPct()))}
+ ${descRow('Precio BCV',b,bs(b))}
+ ${descRow('Descuento CASH '+pf(SET.disc),cashDisc,'sobre BCV',a<b)}
+ ${descRow('Precio CASH',a,bs(a))}
+ ${mlHtml}
+ ${descRow('Adelanto Cashea '+pf(adel),ad,'sobre BCV '+money(b))}
+ ${descRow('Subtotal Cashea',subC,money(b)+' + '+money(ad))}
+ ${descRow('Servicio Cashea '+pf(serv),sv,'sobre '+money(subC))}
+ ${descRow('Precio Cashea sin IVA',calcC,bs(calcC))}
+ ${descRow('IVA 16%',ivaOn?iva:0,ivaOn?'sobre '+money(calcC):'no incluido')}
+ ${descRow('Precio Cashea final',finalC,bs(finalC)+(ivaOn?' con IVA':''))}
+ </div></section>`;
+}
+function ganPrev(){
+ const bs=$('#f_bs'),pb=$('#f_pbcv'),ml=$('#f_ml'),pm=$('#f_pml'),ch=$('#f_cashea'),pc=$('#f_pcashea'),ivaCb=$('#f_iva');
+ if(bs&&pb)bs.textContent=bsTxt(pb.value);
+ if(pc&&pb&&pc.dataset.casheaman!=='1'){const base=casheaPrice(+pb.value||0);const ivaOn=ivaCb?ivaCb.checked:false;pc.value=Math.round((ivaOn?base*1.16:base)*100)/100}
+ if(SET.mlCashea&&pm){pm.value=Math.round(mlCalcForBase(baseFromForm())*100)/100;pm.dataset.man='';pm.dataset.mm=''}
+ if(ml&&pm)ml.textContent=mlTxt(pm.value);
+ if(ch&&pc)ch.textContent=casheaTxt(pc.value);
+ const e=$('#f_gan'),c=$('#f_cost'),ca=$('#f_pcash'),cb=$('#f_pbcv');
+ if(e&&c&&ca&&cb)e.textContent=ganTxt(c.value,ca.value,cb.value,pc?pc.value:null);
+ const dg=$('#f_desglose');if(dg)dg.innerHTML=desgloseHTML();
+}
 function prSell(p,t){if(t==='cashea'){return p.pcashea??casheaPrice(pr(p,'bcv'))}return pr(p,t)}
 function setTier(v){payTier=v;cart.forEach(c=>{const p=find(c.id);if(p)c.price=prSell(p,v)});renderCart()}
 function fl(p){return (invF==='all'||(invF==='01'&&p.stock<=1)||(invF==='0'&&p.stock<=0)||(invF==='1'&&p.stock===1))&&(mlFil==='all'||(mlFil==='pub'&&p.mlpub)||(mlFil==='nopub'&&!p.mlpub))}
@@ -1511,7 +1565,7 @@ function invList(){
    <div class="pbody">
     <div class="pname">${esc(p.name)}</div>
     <div class="pmeta">${[esc(p.code),esc(p.brand)].filter(Boolean).join(' · ')||'Sin código'}</div>
-    <div class="price-row"><div class="bcv"><span>BCV</span><b>${money(pr(p,'bcv'))}</b></div><div><span>CASH</span><b>${money(pr(p,'cash'))}</b></div></div>
+    <div class="price-row"><div class="bcv"><span>BCV</span><b>${money(pr(p,'bcv'))}</b></div><div><span>CASH</span><b>${money(pr(p,'cash'))}</b></div><div><span>ONLINE</span><b style="color:#d97706">${money(onlineCashPrice(p))}</b></div></div>
      <div class="pbs">${RATE?'Bs '+bsf(pr(p,'bcv')*RATE)+' · ':''}ML ${money(pr(p,'ml'))}</div><div style="margin-top:4px;display:flex;align-items:center;justify-content:space-between;gap:8px"><div style="font-size:16px;font-weight:800;color:#7c3aed">Cashea ${money(pr(p,'cashea'))}</div><label class="switch" title="Incluir IVA 16% en Cashea"><input type="checkbox" ${p.iva!==false?'checked':''} onchange="setIva('${p.id}',this.checked)"><span class="track"></span>IVA</label></div>
     ${admin?`<div class="padmin">Costo ${money(p.cost)} · Ganancia ${money(pr(p,'bcv')-(p.cost||0))} BCV / ${money(pr(p,'cash')-(p.cost||0))} CASH / ${money(casheaNet(pr(p,'cashea'))-(p.cost||0))} Cashea neta</div>`:''}
     <div class="pfoot"><label class="switch" title="Publicado en MercadoLibre"><input type="checkbox" ${p.mlpub?'checked':''} onchange="setMlPub('${p.id}',this.checked)"><span class="track"></span>ML</label>
@@ -1531,14 +1585,16 @@ function editPart(id){
  <div style="display:flex;gap:8px">${isAdmin()?`<div style="flex:1"><label>Costo (lo que te costó)</label><input id="f_cost" type="number" step="0.01" inputmode="decimal" oninput="costChg()" value="${p.cost??''}"></div>`:''}</div>
  <div style="display:flex;gap:8px"><div style="flex:1"><label style="color:#16a34a;font-weight:700">Precio de venta $ BCV</label><input id="f_pbcv" type="number" step="0.01" inputmode="decimal" oninput="bcvIn()" data-man="${id?'1':''}" value="${pr(p,'bcv')}">${pctBtns('f_pbcv')}</div><div style="flex:1"><label style="color:var(--tx);font-weight:700">Precio de venta $ CASH</label><input id="f_pcash" type="number" step="0.01" inputmode="decimal" oninput="this.dataset.man='1';this.dataset.cm='1';ganPrev()" data-man="${id?'1':''}" data-cm="${p.cman?'1':''}" value="${pr(p,'cash')}">${pctBtns('f_pcash')}</div></div>
  <div id="f_bs" class="mu" style="margin-top:6px">${bsTxt(pr(p,'bcv'))}</div>
- <div style="margin-top:10px"><label style="color:#d97706;font-weight:700">Precio MercadoLibre $ (CASH × ${mlFmt(mlF(SET.mode))})</label><input id="f_pml" type="number" step="0.01" inputmode="decimal" oninput="this.dataset.man='1';this.dataset.mm='1';ganPrev()" data-man="${id?'1':''}" data-mm="${p.mman?'1':''}" value="${pr(p,'ml')}"><div id="f_ml" class="mu" style="margin-top:4px">${mlTxt(pr(p,'ml'))}</div></div>
+ <div style="margin-top:10px"><label style="color:#d97706;font-weight:700">Precio MercadoLibre $ (BASE SIN DIFERENCIAL × ${mlFmt(mlF(SET.mode))})</label><input id="f_pml" type="number" step="0.01" inputmode="decimal" oninput="this.dataset.man='1';this.dataset.mm='1';ganPrev()" data-man="${id?'1':''}" data-mm="${p.mman?'1':''}" value="${pr(p,'ml')}"><div id="f_ml" class="mu" style="margin-top:4px">${mlTxt(pr(p,'ml'))}</div></div>
   <div style="margin-top:10px"><label style="color:#7c3aed;font-weight:700">Precio Cashea $ (BCV × ${(1+casheaTotal()/100).toLocaleString('de-DE',{minimumFractionDigits:4,maximumFractionDigits:4})})</label><input id="f_pcashea" type="number" step="0.01" inputmode="decimal" oninput="this.dataset.man='1';this.dataset.casheaman='1';ganPrev()" data-man="${id?'1':''}" data-casheaman="${p.casheaMan?'1':''}" value="${pr(p,'cashea')}"><label style="display:flex;align-items:center;gap:8px;cursor:pointer;margin-top:6px;font-size:13px"><input type="checkbox" id="f_iva" ${p.iva!==false?'checked':''} style="width:auto;height:auto;min-height:0" onchange="const inp=document.getElementById('f_pcashea');if(inp&&inp.value){inp.value=this.checked?Math.round((+inp.value)*1.16*100)/100:Math.round((+inp.value)/1.16*100)/100}ganPrev()"> Incluir IVA 16% en precio Cashea</label><div id="f_cashea" class="mu" style="margin-top:4px">${casheaTxt(pr(p,'cashea'))}</div></div>
  <div id="f_pct" class="mu" style="margin-top:8px">${pctTxt(p.cost)}</div>
  <div id="f_gan" class="mu" style="margin-top:6px">${ganTxt(p.cost,pr(p,'cash'),pr(p,'bcv'),pr(p,'cashea'))}</div>
+  <div id="f_desglose"></div>
  <div style="display:flex;gap:8px"><div style="flex:1"><label>Cantidad en stock</label><input id="f_stock" type="number" inputmode="numeric" value="${p.stock}"></div></div>
  <div class="row" style="margin-top:16px"><button class="btn" onclick="savePart('${id||''}')">${ico('check')} Guardar</button><button class="btn g" onclick="closeM()">Cancelar</button>
  ${id?`<button class="btn danger" style="margin-left:auto" onclick="delPart('${id}')">${ico('trash')} Eliminar</button>`:''}</div>`;
  $('#modal').classList.add('on');
+  ganPrev();
 }
 function pickImg(inp){
  const f=inp.files[0];if(!f)return;const r=new FileReader();
@@ -1730,7 +1786,7 @@ function renderBulk(){
  <div class="mu" style="margin-bottom:6px">Si un artículo ya existe (mismo código o nombre) se actualizará ese mismo: suma stock y aplica el <b>precio nuevo</b> según el costo de esta factura. Si quieres crear uno nuevo, usa “Crear nuevo”.</div>
  <div style="overflow-x:auto"><table class="note" style="background:var(--card);color:var(--tx)"><tr><th></th><th>Código</th><th>Marca</th><th>Descripción</th><th class="r">Cant</th><th class="r">Costo</th><th class="r">Total</th><th>Artículo / Precio nuevo</th></tr>
  ${BLK.rows.map((r,i)=>{
-  if(!r.pct){r.pct=100;const base=Math.round((+r.cost||0)*(1+r.pct/100)*10000)/10000;r.pbcv=Math.round(base*(1+difPct()/100)*100)/100;r.pcash=cashOf(r.pbcv);r.pml=Math.round(mlPrice(r.pcash)*100)/100;r.pcashea=Math.round(casheaPrice(r.pbcv)*100)/100;}
+  if(!r.pct){r.pct=100;const base=Math.round((+r.cost||0)*(1+r.pct/100)*10000)/10000;r.pbcv=Math.round(base*(1+difPct()/100)*100)/100;r.pcash=cashOf(r.pbcv);r.pml=Math.round(mlCalcForBase(base)*100)/100;r.pcashea=Math.round(casheaPrice(r.pbcv)*100)/100;}
   const m=bulkMatch(r);
   const pot=r.forceNew?bulkMatch({...r,forceNew:false}):m;
   const ex=!!m;
@@ -1766,7 +1822,7 @@ function bulkPrice(i,pct){
  const base=Math.round((+r.cost||0)*(1+pct/100)*10000)/10000;
  r.pbcv=Math.round(base*(1+difPct()/100)*100)/100;
  r.pcash=cashOf(r.pbcv);
- r.pml=Math.round(mlPrice(r.pcash)*100)/100;
+ r.pml=Math.round(mlCalcForBase(base)*100)/100;
  const e=$('#bp'+i);
  if(e)e.innerHTML='BCV '+money(r.pbcv)+' · CASH '+money(r.pcash)+' · ML '+money(r.pml)+' · Cashea '+money(r.pcashea||casheaPrice(r.pbcv));
 }
@@ -1918,7 +1974,7 @@ function bulkGuarda(){
    p.stock+=r.qty; p.cost=+r.cost||0;
    const pct=r.pct||100;
    const b2=Math.round((+r.cost||0)*(1+pct/100)*10000)/10000;
-   p.base=b2; p.pbcv=Math.round(b2*(1+difPct()/100)*100)/100; p.pcash=cashOf(p.pbcv); p.pml=Math.round(mlPrice(p.pcash)*100)/100; p.pcashea=Math.round(casheaPrice(p.pbcv)*100)/100; p.price=p.pbcv;
+   p.base=b2; p.pbcv=Math.round(b2*(1+difPct()/100)*100)/100; p.pcash=cashOf(p.pbcv); p.pml=Math.round(mlCalcForBase(b2)*100)/100; p.pcashea=Math.round(casheaPrice(p.pbcv)*100)/100; p.price=p.pbcv;
    if(code && !p.code) p.code=code;
    if(r.brand && !p.brand) p.brand=r.brand;
    const patch={stock:p.stock,cost:p.cost,base:p.base,pbcv:p.pbcv,pcash:p.pcash,pml:p.pml,pcashea:p.pcashea,price:p.price,code:p.code||'',brand:p.brand||''};
@@ -1929,7 +1985,7 @@ function bulkGuarda(){
    const base=Math.round((+r.cost||0)*(1+pct/100)*10000)/10000;
    const pbcv=Math.round(base*(1+difPct()/100)*100)/100;
    const pcash=cashOf(pbcv);
-   p={id:uid(),ts:Date.now(),name:r.name,code,brand:r.brand||'',cost:+r.cost||0,base,cman:false,pbcv,price:pbcv,pcash,pml:Math.round(mlPrice(pcash)*100)/100,mman:false,pcashea:Math.round(casheaPrice(pbcv)*100)/100,casheaMan:false,stock:r.qty,min:1,img:''};
+   p={id:uid(),ts:Date.now(),name:r.name,code,brand:r.brand||'',cost:+r.cost||0,base,cman:false,pbcv,price:pbcv,pcash,pml:Math.round(mlCalcForBase(base)*100)/100,mman:false,pcashea:Math.round(casheaPrice(pbcv)*100)/100,casheaMan:false,stock:r.qty,min:1,img:''};
    db.parts.unshift(p);if(!ps.includes(p))ps.push(p);
   }
   return{id:p.id,code:p.code||code,brand:p.brand||r.brand||'',name:p.name||r.name,qty:r.qty,cost:+r.cost||0};
