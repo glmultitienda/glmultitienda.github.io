@@ -74,6 +74,8 @@ body{margin:0;background:var(--bg);background-image:radial-gradient(1100px 560px
 .side-nav button:active{transform:scale(.985)}
 .side-nav button.on{background:linear-gradient(90deg,rgba(47,134,214,.28),rgba(16,185,129,.16));color:#fff;box-shadow:inset 3px 0 0 #34d399}
 .side-nav button.on .ic{color:#7dd3fc}
+.side-nav .alert-count{display:none;margin-left:auto;padding:1px 6px;border-radius:99px;background:#f59e0b;color:#081a2e;font-size:9.5px;font-weight:800}
+.side-nav .alert-count.on{display:inline-block}
 .side-foot{margin-top:auto;padding-top:16px}
 .side-status{display:flex;align-items:center;gap:7px;padding:9px 11px;border:1px solid rgba(255,255,255,.08);border-radius:10px;background:rgba(255,255,255,.04);color:#9db3cc;font-size:11px}
 .dot{width:7px;height:7px;border-radius:50%;background:#34d399;box-shadow:0 0 0 3px rgba(52,211,153,.16);flex:none}
@@ -525,6 +527,7 @@ input[type=checkbox]{width:auto;min-height:0}
    <button data-v="caja"><svg class="ic" aria-hidden="true"><use href="#i-dollar"/></svg><span>Caja</span></button>
    <button data-v="notes"><svg class="ic" aria-hidden="true"><use href="#i-receipt"/></svg><span>Notas</span></button>
    <button data-v="cashea"><svg class="ic" aria-hidden="true"><use href="#i-dollar"/></svg><span>Cashea</span></button>
+   <button data-v="alertas"><svg class="ic" aria-hidden="true"><use href="#i-alert"/></svg><span>Alertas</span><b class="alert-count" id="alertCount"></b></button>
    <button data-v="cli"><svg class="ic" aria-hidden="true"><use href="#i-users"/></svg><span>Clientes</span></button>
    <button data-v="rep"><svg class="ic" aria-hidden="true"><use href="#i-chart"/></svg><span>Reportes</span></button>
   </nav>
@@ -569,6 +572,7 @@ input[type=checkbox]{width:auto;min-height:0}
    <button class="sheet-btn" data-v="creditos"><svg class="ic" aria-hidden="true"><use href="#i-users"/></svg><span>Créditos</span></button>
    <button class="sheet-btn" data-v="caja"><svg class="ic" aria-hidden="true"><use href="#i-dollar"/></svg><span>Caja</span></button>
     <button class="sheet-btn" data-v="cashea"><svg class="ic" aria-hidden="true"><use href="#i-dollar"/></svg><span>Cashea</span></button>
+    <button class="sheet-btn" data-v="alertas"><svg class="ic" aria-hidden="true"><use href="#i-alert"/></svg><span>Alertas</span></button>
    <button class="sheet-btn" data-v="cli"><svg class="ic" aria-hidden="true"><use href="#i-users"/></svg><span>Clientes</span></button>
    <button class="sheet-btn" data-v="rep"><svg class="ic" aria-hidden="true"><use href="#i-chart"/></svg><span>Reportes</span></button>
    <button class="sheet-btn" onclick="toggleMore(false);openCalc()"><svg class="ic" aria-hidden="true"><use href="#i-calc"/></svg><span>Calculadora</span></button>
@@ -1132,6 +1136,7 @@ const money=n=>'$'+(+n||0).toLocaleString('de-DE',{minimumFractionDigits:2,maxim
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 try{const s=localStorage.getItem('glm_db');if(s){db=JSON.parse(s);db.notes=db.notes||[]}}catch(e){}
 db.gastos=db.gastos||[];
+db.alertas=db.alertas||[];
 const LOC=JSON.parse(JSON.stringify(db));
 try{const t=localStorage.getItem('glm_logo');if(t)LOGO=JSON.parse(t)}catch(e){}
 const se=e=>alert('No se pudo sincronizar: '+((e&&e.message)||'error'));
@@ -1181,7 +1186,7 @@ const match=p=>{const h=nz(p.name+' '+p.code+' '+p.brand);return nz(q).split(/\s
 const tag=p=>p.stock<=0?'<span class="tag zero">Agotado</span>':p.stock<=1?`<span class="tag low">Quedan ${p.stock}</span>`:`<span class="tag">${p.stock} en stock</span>`;
 const pic=p=>p.img?`<img src="${p.img}" alt="" style="cursor:zoom-in" onclick="zoom('${p.id}')">`:'<div class="ph">⚙️</div>';
 
-const PAGE_META={dash:['Resumen','Tu negocio de un vistazo'],inv:['Inventario','Stock, precios y publicación'],sell:['Vender','Arma la venta y genera la nota'],compras:['Compras','Proveedores y notas de compra'],notes:['Notas','Notas de entrega emitidas'],cli:['Clientes','Historial y contacto'],gastos:['Gastos','Alquiler, sueldos y gastos del mes'],creditos:['Créditos','Cuentas por cobrar y abonos'],caja:['Cierre de caja','Cuadre del día y arqueo'],rep:['Reportes','Ventas, gastos y utilidad']};
+const PAGE_META={dash:['Resumen','Tu negocio de un vistazo'],inv:['Inventario','Stock, precios y publicación'],sell:['Vender','Arma la venta y genera la nota'],compras:['Compras','Proveedores y notas de compra'],notes:['Notas','Notas de entrega emitidas'],cli:['Clientes','Historial y contacto'],gastos:['Gastos','Alquiler, sueldos y gastos del mes'],creditos:['Créditos','Cuentas por cobrar y abonos'],caja:['Cierre de caja','Cuadre del día y arqueo'],rep:['Reportes','Ventas, gastos y utilidad'],alertas:['Alertas','Recordatorios y vencimientos']};
 
 function updateTopbar(){
  const m=PAGE_META[view]||PAGE_META.dash,t=$('#pageTitle'),s=$('#pageSub');
@@ -1197,7 +1202,8 @@ function updateTopbar(){
   else if(view==='cli'){const n=clients().length;s.textContent=n+' '+pl(n,'cliente con compras','clientes con compras');}
   else s.textContent=m[1];
  }
- const mb=$('#moreBtn2');if(mb)mb.classList.toggle('on',['compras','cli','rep','gastos','creditos','caja'].includes(view));
+ const ac=$('#alertCount'),nA=alertUrgentes().length;if(ac){ac.textContent=nA||'';ac.classList.toggle('on',nA>0)}
+ const mb=$('#moreBtn2');if(mb)mb.classList.toggle('on',['compras','cli','rep','gastos','creditos','caja','alertas'].includes(view));
 }
 function goView(v){
  view=v;q='';toggleMore(false);if(v==='notes')notesFil='notas';
@@ -1211,8 +1217,92 @@ function toggleMore(force){
 }
 document.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>goView(b.dataset.v));
 
+/* ---------- ALERTAS ---------- */
+let alFil='pend';
+const isoD=x=>x.getFullYear()+'-'+String(x.getMonth()+1).padStart(2,'0')+'-'+String(x.getDate()).padStart(2,'0');
+const daysIn=(y,m)=>new Date(y,m+1,0).getDate();
+const AL_ST={done:['Pagada','ok'],urgent:['Activa','warn'],overdue:['Vencida','danger'],upcoming:['Próxima','info']};
+function alertInfo(a,now=new Date()){
+ const S=a.desde||isoD(now),E=a.hasta||S;
+ const sd=new Date(S+'T00:00:00'),ed=new Date(E+'T00:00:00');
+ let from=S,to=E;
+ if(a.repeat){
+  const y=now.getFullYear(),m=now.getMonth(),off=(ed.getFullYear()-sd.getFullYear())*12+(ed.getMonth()-sd.getMonth());
+  from=isoD(new Date(y,m,Math.min(sd.getDate(),daysIn(y,m))));
+  const y2=y,m2=m+off;
+  to=isoD(new Date(y2,m2,Math.min(ed.getDate(),daysIn(y2,m2))));
+ }
+ const today=isoD(now),key=from+'|'+to;
+ const paid=(a.log||[]).some(x=>x.key===key);
+ const st=paid?'done':today<from?'upcoming':today>to?'overdue':'urgent';
+ return {st,key,from,to,due:to,when:(a.repeat?'Todos los meses · ':'')+fFec(from)+' al '+fFec(to)+(st==='overdue'?' · Venció '+fFec(to):''),rule:a.repeat?'Se repite cada mes':'Una sola vez'};
+}
+const saveAlertaDoc=a=>{if(R)R.doc('alertas/'+a.id).set(JSON.parse(JSON.stringify(a))).catch(se);else save()};
+const alertUrgentes=()=>(db.alertas||[]).filter(a=>{const s=alertInfo(a).st;return s==='urgent'||s==='overdue'});
+const setAlFil=f=>{alFil=f;render()};
+function renderAlertas(){
+ const L=(db.alertas||[]).map(a=>({a,s:alertInfo(a)})).sort((x,y)=>({overdue:0,urgent:1,upcoming:2,done:3}[x.s.st]-{overdue:0,urgent:1,upcoming:2,done:3}[y.s.st])||String(x.s.due).localeCompare(String(y.s.due)));
+ const shown=alFil==='pend'?L.filter(x=>x.s.st!=='done'):L;
+ const urg=alertUrgentes().length;
+ const seg=`<div class="seg">${[['pend','Pendientes'],['all','Todas']].map(([k,l])=>`<button class="${alFil===k?'on':''}" onclick="setAlFil('${k}')">${l}</button>`).join('')}</div>`;
+ const rows=shown.length?shown.map(({a,s})=>{
+  const st=AL_ST[s.st],paid=s.st==='done',logs=(a.log||[]).length;
+  return `<div class="list-row"><div class="thumb">${ico(paid?'check':'alert')}</div><div class="list-main">
+   <div class="list-title">${esc(a.title)} <span class="badge ${st[1]}">${st[0]}</span></div>
+   <div class="list-meta">${s.rule} · ${s.when}${a.desc?' · '+esc(a.desc):''}</div>
+  </div><div class="row" style="margin:0;gap:6px">
+   ${paid?'':`<button class="btn s ok" onclick="payAlerta('${a.id}')">${ico('check')} Marcar pagada</button>`}
+   <button class="btn s g" onclick="verRegistro('${a.id}')">${ico('clock')} Registro${logs?' ('+logs+')':''}</button>
+   <button class="btn s g" onclick="editAlerta('${a.id}')" title="Editar" aria-label="Editar">${ico('edit')}</button>
+   <button class="btn s g" style="color:var(--danger)" onclick="delAlerta('${a.id}')" title="Eliminar" aria-label="Eliminar">${ico('trash')}</button>
+  </div></div>`;
+ }).join(''):`<div class="empty-state"><div class="empty-ico">${ico('alert')}</div><h3>${alFil==='pend'?'Sin alertas pendientes':'Aún no hay alertas'}</h3><p>Crea una alerta desde una fecha hasta otra y, si quieres, repítela todos los meses.</p><button class="btn ok" onclick="editAlerta()">${ico('plus')} Nueva alerta</button></div>`;
+ $('#app').innerHTML=`<div class="page-toolbar">${seg}<span class="badge ${urg?'warn':'ok'}">${urg?urg+' por atender':'Todo al día'}</span><div class="toolbar-actions"><button class="btn ok" onclick="editAlerta()">${ico('plus')} Nueva alerta</button></div></div><div class="panel"><div class="list">${rows}</div></div>`;
+}
+function editAlerta(id){
+ const a=id?(db.alertas||[]).find(x=>x.id===id):{title:'',desc:'',desde:dISO(0),hasta:dISO(14),repeat:true,log:[]};
+ if(id&&!a)return;
+ $('#box').innerHTML=`<h3 style="margin:0 0 6px;display:flex;align-items:center;gap:8px">${ico('alert')} ${id?'Editar':'Nueva'} alerta</h3>
+ <label>¿Qué hay que hacer?</label><input id="a_title" value="${esc(a.title)}" placeholder="Ej. Pagar IVA, seguro, alquiler…">
+ <label>Detalle (opcional)</label><input id="a_desc" value="${esc(a.desc||'')}" placeholder="Ej. Declaración y pago en banco">
+ <div style="display:flex;gap:8px"><div style="flex:1"><label>Desde</label><input id="a_desde" type="date" value="${esc(a.desde||dISO(0))}"></div><div style="flex:1"><label>Hasta</label><input id="a_hasta" type="date" value="${esc(a.hasta||dISO(14))}"></div></div>
+ <label class="mu" style="display:flex;align-items:center;gap:8px;cursor:pointer;margin-top:8px"><input type="checkbox" id="a_repeat" ${a.repeat?'checked':''} style="width:auto;height:auto;min-height:0"> Repetir todos los meses (mismos días de cada mes)</label>
+ <div class="mu" style="margin-top:8px">Al marcar como pagada se guarda el período y la fecha exacta en el registro, sin borrar pagos anteriores.</div>
+ <div class="row" style="margin-top:14px"><button class="btn ok" onclick="saveAlerta('${id||''}')">${ico('check')} Guardar</button><button class="btn g" onclick="closeM()">Cancelar</button></div>`;
+ $('#modal').classList.add('on');
+}
+function saveAlerta(id){
+ const title=($('#a_title').value||'').trim();if(!title){alert('Escribe el nombre de la alerta');return}
+ const desde=$('#a_desde').value||dISO(0);
+ let hasta=$('#a_hasta').value||desde;if(hasta<desde)hasta=desde;
+ const old=id?(db.alertas||[]).find(x=>x.id===id):null;
+ const o={id:id||uid(),title,desc:($('#a_desc').value||'').trim(),desde,hasta,repeat:$('#a_repeat').checked,log:old?(old.log||[]):[],ts:Date.now()};
+ if(old)db.alertas=db.alertas.map(x=>x.id===id?o:x);else db.alertas.push(o);
+ saveAlertaDoc(o);closeM();render();toast('Alerta guardada');
+}
+function payAlerta(id){
+ const a=(db.alertas||[]).find(x=>x.id===id);if(!a)return;
+ const s=alertInfo(a);a.log=a.log||[];
+ if(a.log.some(x=>x.key===s.key)){toast('Este período ya está registrado como pagado');return}
+ a.log.push({key:s.key,desde:s.from,hasta:s.to,paidDate:isoD(new Date()),paidAt:Date.now()});
+ saveAlertaDoc(a);render();toast('Pago registrado');
+}
+function verRegistro(id){
+ const a=(db.alertas||[]).find(x=>x.id===id);if(!a)return;
+ const L=a.log||[];
+ const html=L.length?L.slice().reverse().map(x=>`<div class="list-row"><div class="thumb">${ico('check')}</div><div class="list-main"><div class="list-title">Pagada el ${fFec(x.paidDate||x.paidAt)}</div><div class="list-meta">Período: ${fFec(x.desde)} al ${fFec(x.hasta)}</div></div></div>`).join(''):`<div class="mu">Todavía no hay pagos registrados para esta alerta.</div>`;
+ $('#box').innerHTML=`<h3 style="margin:0 0 6px;display:flex;align-items:center;gap:8px">${ico('clock')} Registro de ${esc(a.title)}</h3><div class="list">${html}</div><div class="row" style="margin-top:14px"><button class="btn g" onclick="closeM()">Cerrar</button></div>`;
+ $('#modal').classList.add('on');
+}
+function delAlerta(id){
+ const a=(db.alertas||[]).find(x=>x.id===id);if(!a)return;
+ if(!confirm('¿Eliminar la alerta "'+a.title+'"? También se borrará su registro de pagos.'))return;
+ db.alertas=db.alertas.filter(x=>x.id!==id);
+ if(R)R.doc('alertas/'+id).delete().catch(se);else save();
+ render();
+}
 function render(){
- if(view==='dash')renderDash();else if(view==='inv')renderInv();else if(view==='compras')renderCompras();else if(view==='sell')renderSell();else if(view==='cli')renderCli();else if(view==='gastos')renderGastos();else if(view==='creditos')renderCreditos();else if(view==='caja')renderCaja();else if(view==='cashea')renderCashea();else if(view==='rep')renderRep();else renderNotes();
+ if(view==='dash')renderDash();else if(view==='inv')renderInv();else if(view==='compras')renderCompras();else if(view==='sell')renderSell();else if(view==='cli')renderCli();else if(view==='gastos')renderGastos();else if(view==='creditos')renderCreditos();else if(view==='caja')renderCaja();else if(view==='cashea')renderCashea();else if(view==='alertas')renderAlertas();else if(view==='rep')renderRep();else renderNotes();
  updateTopbar();
 }
 
@@ -1296,7 +1386,9 @@ function renderDash(){
  <div class="list-row" style="cursor:pointer" onclick="goView('creditos')"><div class="thumb">${ico('users')}</div><div class="list-main"><div class="list-title">Créditos</div><div class="list-meta">${fCobrar()?money(fCobrar())+' por cobrar':'Sin deudas pendientes'}</div></div>${ico('arrow-right')}</div>
  <div class="list-row" style="cursor:pointer" onclick="${pendD.length?`hacerCierre('${pendD[0]}')`:`goView('caja')`}"><div class="thumb">${ico('dollar')}</div><div class="list-main"><div class="list-title">Cierre de caja</div><div class="list-meta">${pendD.length?'Falta el cierre del '+fFec(pendD[0]):(db.cierres||[]).some(c=>c.fecha===dISO(0))?'Día cerrado':'Falta cerrar el día'}</div></div>${ico('arrow-right')}</div>
  </div>${LOGO?`<div class="panel-sub" style="margin-top:12px">Logo de la tienda cargado</div>`:''}</section>`;
- $('#app').innerHTML=head+cierreNotice+kpis+`<div class="dash-grid">${chart}${donut}${topPanel}${lowPanel}${recentPanel}${mini}</div>`;
+ const urg=alertUrgentes();
+ const alertBanner=urg.length?`<div class="notice-bar" style="margin-bottom:14px">${ico('alert')}<span><b>${urg.length} ${pl(urg.length,'alerta pendiente','alertas pendientes')}.</b> ${esc(urg[0].title)}${urg.length>1?' y '+(urg.length-1)+' más':''}. Revisa tus vencimientos para no olvidarlos.</span><button class="btn s ok" onclick="goView('alertas')">${ico('alert')} Ver alertas</button></div>`:'';
+ $('#app').innerHTML=head+alertBanner+cierreNotice+kpis+`<div class="dash-grid">${chart}${donut}${topPanel}${lowPanel}${recentPanel}${mini}</div>`;
 }
 async function refreshRate(){const ok=await fetchRate(true);toast(ok?'Tasa BCV actualizada: Bs '+bsf(RATE)+(RATE_INFO&&RATE_INFO.fecha?' · valor '+fFec(RATE_INFO.fecha):''):'No se pudo actualizar la tasa');}
 function search(ph='Buscar por nombre, código o marca…'){return `<div class="search-field">${ico('search')}<input id="q" type="search" autocomplete="off" placeholder="${ph}" value="${esc(q)}" oninput="q=this.value;refreshList()"></div>`}
@@ -1626,7 +1718,7 @@ async function exportDb(){
  try{await dl.save({filename:'gl-multitienda-respaldo-'+new Date().toISOString().slice(0,10)+'.json',data:JSON.stringify({...db,logo:LOGO})})}
  catch(e){if(!e||e.code!=='declined')alert('No se pudo guardar el respaldo: '+((e&&e.message)||'error'))}
 }
-function importDb(inp){const f=inp.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{try{const d=JSON.parse(r.result);if(!d.parts)throw 0;if(confirm('Esto reemplazará los datos actuales. ¿Continuar?')){db=d;db.notes=d.notes||[];db.creditos=d.creditos||[];db.cierres=d.cierres||[];commit(d.parts.map(p=>({ts:0,...p,id:p.id||uid()})),db.notes);if(R){db.creditos.forEach(x=>R.doc('creditos/'+x.id).set(JSON.parse(JSON.stringify(x))).catch(se));db.cierres.forEach(c=>R.doc('cierres/'+c.fecha).set(JSON.parse(JSON.stringify(c))).catch(se))}else save();render()}}catch(e){alert('Archivo no válido')}};r.readAsText(f)}
+function importDb(inp){const f=inp.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{try{const d=JSON.parse(r.result);if(!d.parts)throw 0;if(confirm('Esto reemplazará los datos actuales. ¿Continuar?')){db=d;db.notes=d.notes||[];db.creditos=d.creditos||[];db.cierres=d.cierres||[];db.alertas=d.alertas||[];commit(d.parts.map(p=>({ts:0,...p,id:p.id||uid()})),db.notes);if(R){db.creditos.forEach(x=>R.doc('creditos/'+x.id).set(JSON.parse(JSON.stringify(x))).catch(se));db.cierres.forEach(c=>R.doc('cierres/'+c.fecha).set(JSON.parse(JSON.stringify(c))).catch(se));db.alertas.forEach(a=>R.doc('alertas/'+a.id).set(JSON.parse(JSON.stringify(a))).catch(se))}else save();render()}}catch(e){alert('Archivo no válido')}};r.readAsText(f)}
 
 /* ---------- VENDER ---------- */
 function renderSell(){
@@ -3340,6 +3432,7 @@ function sync(){
  R.collection('gastos').onSnapshot(s=>{db.gastos=s.docs.map(d=>({...d.data()})).sort((a,b)=>String(b.fecha||'').localeCompare(String(a.fecha||''))||((b.ts||0)-(a.ts||0)));upd()},()=>{});
  R.collection('creditos').onSnapshot(s=>{db.creditos=s.docs.map(d=>({...d.data()})).sort((a,b)=>(b.ts||0)-(a.ts||0));credLoaded=true;upd();backfillCreditosNotas()},()=>{});
  R.collection('cierres').onSnapshot(s=>{db.cierres=s.docs.map(d=>({...d.data()})).sort((a,b)=>String(b.fecha||'').localeCompare(String(a.fecha||'')));cierresLoaded=true;upd();backfillCreditosNotas()},()=>{});
+ R.collection('alertas').onSnapshot(s=>{db.alertas=s.docs.map(d=>({...d.data(),id:d.data().id||d.id})).sort((a,b)=>(b.ts||0)-(a.ts||0));upd()},()=>{});
  R.doc('config/prices').onSnapshot(s=>{if(s.exists){SET={...SET,...s.data()};parUI();upd()}},()=>{});
  R.doc('config/logo').onSnapshot(s=>{LOGO=s.exists?{...s.data()}:null;upd()},()=>{});
 }
